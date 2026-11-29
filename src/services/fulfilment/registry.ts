@@ -1,0 +1,309 @@
+/**
+ * Central Supplier Registry & Credential Management (Phase 05)
+ *
+ * Manages upstream suppliers, secure AES-256-GCM encrypted credentials at rest,
+ * health checks, reliability scoring, and connection verification.
+ */
+
+import { eq, and, asc } from 'drizzle-orm';
+import { getDb } from '@/services/database/client';
+import { suppliers, supplierCredentials, supplierHealthLogs } from '@/services/database/schema';
+import { encryptCredential, decryptCredential } from './encryption';
+import type { StandardisedSupplierAdapter } from './adapters/base.adapter';
+import { AbsVendorAdapter } from './adapters/abs-vendor.adapter';
+import { MeleDataAdapter } from './adapters/mele-data.adapter';
+import { VtuGateAdapter } from './adapters/vtugate.adapter';
+import { recordAuditEvent } from '@/lib/security/audit';
+import type { AuthenticatedContext } from '@/lib/security/auth-guards';
+import { ApplicationError } from '@/lib/security/errors';
+import { NetworkCode, FulfilmentStatus } from '@/types/domain';
+
+export function getSupplierAdapter(code: string, credentials?: Record<string, string>): StandardisedSupplierAdapter {
+  switch (code.toUpperCase()) {
+    case 'ABS_VENDOR':
+      return new AbsVendorAdapter({ apiKey: credentials?.apiKey });
+    case 'MELE_DATA':
+      return new MeleDataAdapter({ apiKey: credentials?.apiKey });
+    case 'VTUGATE':
+      return new VtuGateAdapter({ apiKey: credentials?.apiKey });
+    default:
+      return new AbsVendorAdapter({ apiKey: credentials?.apiKey });
+  }
+}
+
+export async function ensureDefaultSuppliersExist(): Promise<void> {
+  const db = getDb();
+  const defaults = [
+    {
+      code: 'ABS_VENDOR',
+      name: 'ABS Vendor VTU Gateway',
+      adapterKey: 'ABS_VENDOR',
+      integrationStatus: 'TEMPLATE_ONLY' as const,
+      priorityOrder: 1,
+      isActive: false,
+      apiBaseUrl: 'https://api.absvendor.com/v1',
+      supportedNetworks: ['MTN', 'AIRTEL', 'GLO', '9MOBILE'],
+      timeoutMs: 15000,
+    },
+    {
+      code: 'MELE_DATA',
+      name: 'Mele Data Hub',
+      adapterKey: 'MELE_DATA',
+      integrationStatus: 'TEMPLATE_ONLY' as const,
+      priorityOrder: 2,
+      isActive: false,
+      apiBaseUrl: 'https://api.meledata.ng/v1',
+      supportedNetworks: ['MTN', 'AIRTEL', 'GLO', '9MOBILE'],
+      timeoutMs: 15000,
+    },
+    {
+      code: 'VTUGATE',
+      name: 'VTUGATE Enterprise Gateway',
+      adapterKey: 'VTUGATE',
+      integrationStatus: 'TEMPLATE_ONLY' as const,
+      priorityOrder: 3,
+      isActive: false,
+      apiBaseUrl: 'https://api.vtugate.com/v2',
+      supportedNetworks: ['MTN', 'AIRTEL', 'GLO', '9MOBILE'],
+      timeoutMs: 15000,
+    },
+  ];
+
+  for (const sup of defaults) {
+    await db
+      .insert(suppliers)
+      .values(sup)
+      .onConflictDoNothing({ target: suppliers.code });
+  }
+}
+
+export async function listAllSuppliersWithHealth() {
+  await ensureDefaultSuppliersExist();
+  const db = getDb();
+  const rows = await db.select().from(suppliers).orderBy(asc(suppliers.priorityOrder));
+
+  return rows.map((s) => ({
+    id: s.id,
+    code: s.code,
+    name: s.name,
+    adapterKey: s.adapterKey,
+    integrationStatus: s.integrationStatus,
+    connectionStatus: s.connectionStatus,
+    priorityOrder: s.priorityOrder,
+    isActive: s.isActive,
+    isSuspended: s.isSuspended,
+    suspensionReason: s.suspensionReason,
+    timeoutMs: s.timeoutMs,
+    rateLimitPerMinute: s.rateLimitPerMinute,
+    apiBaseUrl: s.apiBaseUrl,
+    supportedNetworks: s.supportedNetworks as NetworkCode[],
+    capabilities: s.capabilities,
+    docsVerified: s.docsVerified,
+    docsReferenceUrl: s.docsReferenceUrl,
+    lastHealthCheckAt: s.lastHealthCheckAt?.toISOString() ?? null,
+    lastHealthCheckStatus: s.lastHealthCheckStatus,
+    lastHealthCheckMessage: s.lastHealthCheckMessage,
+    averageResponseMs: s.averageResponseMs,
+    reliabilityScoreBps: s.reliabilityScoreBps,
+    totalAttempts: s.totalAttempts,
+    successfulAttempts: s.successfulAttempts,
+    failedAttempts: s.failedAttempts,
+    unknownAttempts: s.unknownAttempts,
+    availableBalanceKobo: s.availableBalanceKobo,
+    balanceSyncedAt: s.balanceSyncedAt?.toISOString() ?? null,
+    circuitState: s.circuitState,
+    circuitOpenedAt: s.circuitOpenedAt?.toISOString() ?? null,
+    circuitNextRetryAt: s.circuitNextRetryAt?.toISOString() ?? null,
+    consecutiveFailures: s.consecutiveFailures,
+    consecutiveTimeouts: s.consecutiveTimeouts,
+    createdAt: s.createdAt.toISOString(),
+    updatedAt: s.updatedAt.toISOString(),
+  }));
+}
+
+function serializeEncryptedPayload(encrypted: ReturnType<typeof encryptCredential>): string {
+  return `${encrypted.iv}:${encrypted.tag}:${encrypted.ciphertext}`;
+}
+
+export function parseEncryptedPayload(stored: string, fingerprint: string): {
+  iv: string;
+  tag: string;
+  ciphertext: string;
+  fingerprint: string;
+} {
+  const parts = stored.split(':');
+  if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
+    return {
+      iv: parts[0],
+      tag: parts[1],
+      ciphertext: parts[2],
+      fingerprint,
+    };
+  }
+  throw new ApplicationError('INTERNAL_ERROR', 'Stored credential envelope is malformed.', 500);
+}
+
+export async function getSupplierCredentials(supplierId: string): Promise<Record<string, string>> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(supplierCredentials)
+    .where(eq(supplierCredentials.supplierId, supplierId));
+
+  const out: Record<string, string> = {};
+  for (const row of rows) {
+    try {
+      const decrypted = decryptCredential(parseEncryptedPayload(row.encryptedValue, row.keyFingerprint));
+      if (row.keyName === 'API_KEY') {
+        out.apiKey = decrypted;
+      } else {
+        out[row.keyName] = decrypted;
+      }
+    } catch {
+      // Omit unreadable/corrupted credential without leaking ciphertext
+    }
+  }
+  return out;
+}
+
+export async function upsertSupplierConfig(
+  adminCtx: AuthenticatedContext,
+  input: {
+    supplierId: string;
+    isActive: boolean;
+    isSuspended: boolean;
+    suspensionReason?: string | null;
+    priorityOrder: number;
+    timeoutMs: number;
+    rateLimitPerMinute: number;
+    apiBaseUrl?: string | null;
+    supportedNetworks: NetworkCode[];
+    apiKeyCredential?: string | null;
+  },
+  ipAddress?: string | null,
+) {
+  const db = getDb();
+  const [existing] = await db.select().from(suppliers).where(eq(suppliers.id, input.supplierId)).limit(1);
+  if (!existing) {
+    throw new ApplicationError('NOT_FOUND', 'Supplier not found.', 404);
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(suppliers)
+      .set({
+        isActive: input.isActive,
+        isSuspended: input.isSuspended,
+        suspensionReason: input.suspensionReason ?? null,
+        priorityOrder: input.priorityOrder,
+        timeoutMs: input.timeoutMs,
+        rateLimitPerMinute: input.rateLimitPerMinute,
+        apiBaseUrl: input.apiBaseUrl ?? existing.apiBaseUrl,
+        supportedNetworks: input.supportedNetworks,
+        integrationStatus: input.apiKeyCredential ? 'CONFIGURED' : existing.integrationStatus,
+        updatedAt: new Date(),
+      })
+      .where(eq(suppliers.id, input.supplierId));
+
+    if (input.apiKeyCredential && input.apiKeyCredential.trim().length > 0) {
+      const encrypted = encryptCredential(input.apiKeyCredential.trim());
+      const serialized = serializeEncryptedPayload(encrypted);
+      await tx
+        .insert(supplierCredentials)
+        .values({
+          supplierId: input.supplierId,
+          keyName: 'API_KEY',
+          encryptedValue: serialized,
+          keyFingerprint: encrypted.fingerprint,
+          keyVersion: 1,
+          updatedByUserId: adminCtx.userId,
+        })
+        .onConflictDoUpdate({
+          target: [supplierCredentials.supplierId, supplierCredentials.keyName],
+          set: {
+            encryptedValue: serialized,
+            keyFingerprint: encrypted.fingerprint,
+            updatedByUserId: adminCtx.userId,
+            updatedAt: new Date(),
+          },
+        });
+    }
+  });
+
+  await recordAuditEvent({
+    actorUserId: adminCtx.userId,
+    actorRole: adminCtx.role,
+    action: 'SUPPLIER_CONFIG_UPDATED',
+    resourceType: 'Supplier',
+    resourceId: input.supplierId,
+    ipAddress,
+    metadata: {
+      code: existing.code,
+      isActive: input.isActive,
+      isSuspended: input.isSuspended,
+      priorityOrder: input.priorityOrder,
+    },
+  });
+
+  return { success: true, supplierId: input.supplierId };
+}
+
+export async function runSupplierHealthCheck(supplierId: string): Promise<{
+  connected: boolean;
+  responseTimeMs: number;
+  message: string;
+}> {
+  const db = getDb();
+  const [sup] = await db.select().from(suppliers).where(eq(suppliers.id, supplierId)).limit(1);
+  if (!sup) {
+    throw new ApplicationError('NOT_FOUND', 'Supplier not found.', 404);
+  }
+
+  const credentials = await getSupplierCredentials(supplierId);
+  const adapter = getSupplierAdapter(sup.code, credentials);
+  const checkResult = await adapter.verifyConnection();
+
+  let balanceKobo: number | null = null;
+  if (checkResult.reachable) {
+    try {
+      const bal = await adapter.getAccountBalance();
+      balanceKobo = bal.availableBalanceKobo;
+    } catch {
+      // balance optional on health check
+    }
+  }
+
+  const connStatus = checkResult.reachable ? 'CONNECTED' : 'DISCONNECTED';
+  const now = new Date();
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(suppliers)
+      .set({
+        connectionStatus: connStatus,
+        lastHealthCheckAt: now,
+        lastHealthCheckStatus: checkResult.reachable ? 'SUCCESS' : 'UNCONFIGURED_OR_UNREACHABLE',
+        lastHealthCheckMessage: checkResult.message,
+        averageResponseMs: checkResult.latencyMs,
+        availableBalanceKobo: balanceKobo !== null ? balanceKobo : sup.availableBalanceKobo,
+        balanceSyncedAt: balanceKobo !== null ? now : sup.balanceSyncedAt,
+        updatedAt: now,
+      })
+      .where(eq(suppliers.id, supplierId));
+
+    await tx.insert(supplierHealthLogs).values({
+      supplierId,
+      checkType: 'MANUAL_OR_SCHEDULED_HEALTH_CHECK',
+      connectionStatus: connStatus,
+      responseTimeMs: checkResult.latencyMs,
+      httpStatus: checkResult.reachable ? 200 : 503,
+      message: checkResult.message,
+    });
+  });
+
+  return {
+    connected: checkResult.reachable,
+    responseTimeMs: checkResult.latencyMs,
+    message: checkResult.message,
+  };
+}

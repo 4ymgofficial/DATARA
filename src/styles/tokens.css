@@ -1,0 +1,78 @@
+/*
+ * Centralized Design Token System
+ * DATARA — Nigerian Digital Connectivity & Data Services Platform
+ *
+ * Palette:
+ *   Midnight Navy: #101D3A
+ *   Royal Navy:    #172F62
+ *   Electric Blue: #287BFF
+ *   Ice Blue:      #E8F0FF
+ *   White:         #FFFFFF
+ *   Success Green: #16A36A
+ *   Error Red:     #DC4545
+ */
+
+:root {
+  /* Brand Core */
+  --color-midnight-navy: #101d3a;
+  --color-royal-navy: #172f62;
+  --color-electric-blue: #287bff;
+  --color-electric-blue-hover: #1b65e0;
+  --color-ice-blue: #e8f0ff;
+  --color-white: #ffffff;
+
+  /* Semantic Status */
+  --color-success: #16a36a;
+  --color-success-surface: #ecfdf5;
+  --color-success-border: #a7f3d0;
+  --color-error: #dc4545;
+  --color-error-surface: #fef2f2;
+  --color-error-border: #fecaca;
+  --color-warning: #d97706;
+  --color-warning-surface: #fffbeb;
+  --color-warning-border: #fde68a;
+
+  /* Cool Neutral Canvas & Surfaces (60-30-10 compliant) */
+  --color-canvas: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f1f5f9;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+
+  /* Typography Ink */
+  --color-ink-primary: #101d3a;
+  --color-ink-secondary: #475569;
+  --color-ink-muted: #64748b;
+
+  /* Radii & Shadows */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --shadow-card: 0 1px 2px 0 rgba(16, 29, 58, 0.04);
+  --shadow-elevated: 0 8px 24px -4px rgba(16, 29, 58, 0.08);
+}
+
+.dark {
+  /* Surfaces & Canvas */
+  --color-canvas: #091024;
+  --color-surface: #101d3a;
+  --color-surface-subtle: #172f62;
+  --color-border: #1e3566;
+  --color-border-strong: #2c4985;
+
+  /* Typography Ink */
+  --color-ink-primary: #f8fafc;
+  --color-ink-secondary: #cbd5e1;
+  --color-ink-muted: #94a3b8;
+
+  /* Semantic Overrides in Dark Mode */
+  --color-success-surface: rgba(22, 163, 106, 0.15);
+  --color-success-border: rgba(22, 163, 106, 0.35);
+  --color-error-surface: rgba(220, 69, 69, 0.15);
+  --color-error-border: rgba(220, 69, 69, 0.35);
+  --color-warning-surface: rgba(217, 119, 6, 0.15);
+  --color-warning-border: rgba(217, 119, 6, 0.35);
+
+  --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.4);
+  --shadow-elevated: 0 12px 32px -4px rgba(0, 0, 0, 0.6);
+}

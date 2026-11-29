@@ -1,0 +1,3 @@
+[install]
+# Bound concurrent registry fetches to avoid NAT/socket stalls during cold container startup.
+networkConcurrency = 6

@@ -1,0 +1,48 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1795718753874,
+      "tag": "0000_phase_02_initial_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795721335493,
+      "tag": "0001_phase_03_wallet_paystack_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795724906056,
+      "tag": "0002_phase_04_catalogue_pricing",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795732000000,
+      "tag": "0003_phase_05_suppliers_routing",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795740000000,
+      "tag": "0004_phase_06_orders_fulfilment",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795750000000,
+      "tag": "0005_phase_07_digital_services_ecosystem",
+      "breakpoints": true
+    }
+  ]
+}

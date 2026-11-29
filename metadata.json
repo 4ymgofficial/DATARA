@@ -1,0 +1,6 @@
+{
+  "name": "DATARA",
+  "description": "DATARA — Your Data. Your Connection. Your Freedom. Nigerian Digital Connectivity & Data Services Platform",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
