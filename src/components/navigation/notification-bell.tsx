@@ -3,45 +3,29 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Bell, CheckCheck, ExternalLink, Loader2 } from 'lucide-react';
-
-interface NotificationItem {
-  id: string;
-  title: string;
-  body: string;
-  isRead: boolean;
-  createdAt: string;
-}
+import { markNotificationsRead, useNotifications } from '@/lib/notifications-client';
 
 export function NotificationBell({ portalVariant }: { portalVariant: string }) {
   const [open, setOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isUpdating, setIsUpdating] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const { data, error, isLoading, mutate } = useNotifications();
+  const notifications = data?.data.notifications ?? [];
+  const unreadCount = data?.data.unreadCount ?? 0;
 
-  const fetchNotifications = async () => {
+  const handleMarkAllRead = async () => {
+    setIsUpdating(true);
+    setActionError(null);
     try {
-      setLoading(true);
-      const res = await fetch('/api/customer/notifications');
-      if (res.ok) {
-        const json = await res.json();
-        if (json.ok && json.data) {
-          setUnreadCount(json.data.unreadCount ?? 0);
-          setNotifications(json.data.notifications ?? []);
-        }
-      }
+      await markNotificationsRead();
+      await mutate();
     } catch {
-      // Ignore network errors in polling
+      setActionError('Unable to mark notifications as read. Please try again.');
     } finally {
-      setLoading(false);
+      setIsUpdating(false);
     }
   };
-
-  useEffect(() => {
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 45000);
-    return () => clearInterval(interval);
-  }, []);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -55,25 +39,11 @@ export function NotificationBell({ portalVariant }: { portalVariant: string }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [open]);
 
-  const handleMarkAllRead = async () => {
-    try {
-      await fetch('/api/customer/notifications', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      setUnreadCount(0);
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    } catch {
-      // Ignore
-    }
-  };
-
   const notificationsHref =
     portalVariant === 'reseller'
       ? '/reseller/notifications'
       : portalVariant === 'admin'
-      ? '/admin/reports'
+      ? '/admin/notifications'
       : '/dashboard/notifications';
 
   return (
@@ -81,7 +51,7 @@ export function NotificationBell({ portalVariant }: { portalVariant: string }) {
       <button
         type="button"
         onClick={() => {
-          if (!open) fetchNotifications();
+          if (!open) void mutate();
           setOpen(!open);
         }}
         aria-label={`Notifications (${unreadCount} unread)`}
@@ -111,7 +81,8 @@ export function NotificationBell({ portalVariant }: { portalVariant: string }) {
               <button
                 type="button"
                 onClick={handleMarkAllRead}
-                className="flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-[#287BFF] dark:text-slate-400 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                disabled={isUpdating}
+                className="flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-[#287BFF] dark:text-slate-400 dark:hover:text-blue-400 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <CheckCheck className="h-3.5 w-3.5" />
                 Mark all read
@@ -120,7 +91,12 @@ export function NotificationBell({ portalVariant }: { portalVariant: string }) {
           </div>
 
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
-            {loading && notifications.length === 0 ? (
+            {(actionError || (error && !notifications.length)) && (
+              <p role="alert" className="px-4 py-3 text-xs text-red-700 dark:text-red-300">
+                {actionError ?? 'Notifications could not be loaded. Please try again shortly.'}
+              </p>
+            )}
+            {isLoading && notifications.length === 0 ? (
               <div className="flex items-center justify-center py-8 text-slate-400">
                 <Loader2 className="h-5 w-5 animate-spin" />
               </div>

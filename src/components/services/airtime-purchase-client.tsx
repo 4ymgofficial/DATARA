@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import {
   Phone,
@@ -18,18 +18,12 @@ import { Button, buttonClassName } from '@/components/ui/button';
 import { Input, FormField } from '@/components/ui/input';
 import { NetworkLogo } from '@/components/ui/network-logo';
 import { formatNairaFromKobo } from '@/lib/utils/currency';
-import type { NetworkCode } from '@/types/domain';
-
-interface AirtimeProduct {
-  id: string;
-  sku: string;
-  name: string;
-  providerCode: string;
-  minAmountKobo: number;
-  maxAmountKobo: number;
-  customerDiscountPercentBps: number;
-  resellerDiscountPercentBps: number;
-}
+import { NetworkCode, ServiceCategory } from '@/types/domain';
+import { useRequestIdempotencyKey, useServiceCheckoutData } from '@/lib/service-checkout-client';
+import {
+  SERVICE_FULFILMENT_AVAILABLE,
+  SERVICE_FULFILMENT_UNAVAILABLE_MESSAGE,
+} from '@/services/fulfilment/service-capabilities';
 
 const PRESET_AMOUNTS = [100, 200, 500, 1000, 2000, 5000];
 
@@ -41,15 +35,19 @@ export function AirtimePurchaseClient({
   initialWalletBalanceKobo?: number;
 }) {
   const isReseller = portalRole === 'reseller';
-  const [walletBalanceKobo, setWalletBalanceKobo] = useState(initialWalletBalanceKobo);
-  const [selectedNetwork, setSelectedNetwork] = useState<NetworkCode>('MTN');
+  const [selectedNetwork, setSelectedNetwork] = useState<NetworkCode>(NetworkCode.MTN);
   const [phone, setPhone] = useState('');
   const [amountNaira, setAmountNaira] = useState<number | ''>(500);
-  const [products, setProducts] = useState<AirtimeProduct[]>([]);
-  const [loadingProducts, setLoadingProducts] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const {
+    products,
+    walletBalanceKobo,
+    setWalletBalanceKobo,
+    isLoading: loadingProducts,
+    errorMessage: catalogueErrorMessage,
+  } = useServiceCheckoutData(ServiceCategory.AIRTIME, initialWalletBalanceKobo);
   const [receipt, setReceipt] = useState<{
     reference: string;
     productName: string;
@@ -59,39 +57,7 @@ export function AirtimePurchaseClient({
     createdAt: string;
   } | null>(null);
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        setLoadingProducts(true);
-        const [catRes, userRes] = await Promise.all([
-          fetch('/api/services/catalogue?category=AIRTIME'),
-          fetch('/api/customer/me'),
-        ]);
-
-        if (catRes.ok) {
-          const catJson = await catRes.json();
-          if (catJson.ok && catJson.data?.products) {
-            setProducts(catJson.data.products);
-          }
-        }
-        if (userRes.ok) {
-          const userJson = await userRes.json();
-          if (userJson.ok && userJson.data?.wallet?.balanceKobo !== undefined) {
-            setWalletBalanceKobo(userJson.data.wallet.balanceKobo);
-          }
-        }
-      } catch {
-        setErrorMessage('Failed to load airtime products.');
-      } finally {
-        setLoadingProducts(false);
-      }
-    }
-    loadData();
-  }, []);
-
-  const activeProduct = useMemo(() => {
-    return products.find((p) => p.providerCode === selectedNetwork) ?? products[0];
-  }, [products, selectedNetwork]);
+  const activeProduct = products.find((product) => product.providerCode === selectedNetwork) ?? products[0];
 
   const discountBps = isReseller
     ? activeProduct?.resellerDiscountPercentBps ?? 350
@@ -109,8 +75,12 @@ export function AirtimePurchaseClient({
   const isValidAmount =
     rawAmountKobo >= (activeProduct?.minAmountKobo ?? 5000) &&
     rawAmountKobo <= (activeProduct?.maxAmountKobo ?? 50000000);
+  const visibleErrorMessage = errorMessage ?? catalogueErrorMessage;
+  const { getKey: getAirtimeIdempotencyKey, resetKey: resetAirtimeIdempotencyKey } =
+    useRequestIdempotencyKey('AIRTIME', `${selectedNetwork}|${phone.trim()}|${rawAmountKobo}`);
 
-  const canProceed = isPhoneValid && isValidAmount && hasSufficientBalance && !submitting;
+  const canProceed =
+    SERVICE_FULFILMENT_AVAILABLE && isPhoneValid && isValidAmount && hasSufficientBalance && !submitting;
 
   const handlePurchase = async () => {
     if (!activeProduct || !canProceed) return;
@@ -118,7 +88,7 @@ export function AirtimePurchaseClient({
     setErrorMessage(null);
 
     try {
-      const idempotencyKey = `AIRTIME-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+      const idempotencyKey = getAirtimeIdempotencyKey();
       const res = await fetch('/api/services/purchase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -143,6 +113,7 @@ export function AirtimePurchaseClient({
       if (typeof json.data.walletBalanceAfterKobo === 'number') {
         setWalletBalanceKobo(json.data.walletBalanceAfterKobo);
       }
+      resetAirtimeIdempotencyKey();
 
       setReceipt({
         reference: ord.reference,
@@ -168,12 +139,12 @@ export function AirtimePurchaseClient({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101D3A] p-5">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#101D3A] dark:text-white">
-            {isReseller ? 'Wholesale Airtime VTU' : 'Instant Airtime Recharge'}
+            {isReseller ? 'Wholesale Airtime VTU' : 'Airtime Recharge'}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             {isReseller
-              ? 'Wholesale airtime top-up for all Nigerian mobile networks with preferential tier discount.'
-              : 'Direct recharge to MTN, Airtel, Glo, and 9mobile with instant server discount.'}
+              ? 'Airtime top-up catalogue with reseller pricing.'
+              : 'Airtime top-up catalogue with customer pricing.'}
           </p>
         </div>
         <div className="flex items-center gap-3 bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
@@ -193,10 +164,16 @@ export function AirtimePurchaseClient({
         </div>
       </div>
 
-      {errorMessage && (
+      {!SERVICE_FULFILMENT_AVAILABLE && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          {SERVICE_FULFILMENT_UNAVAILABLE_MESSAGE}
+        </div>
+      )}
+
+      {visibleErrorMessage && (
         <div className="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 p-4 text-xs text-[#DC4545] dark:text-red-400">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>{errorMessage}</span>
+          <span>{visibleErrorMessage}</span>
         </div>
       )}
 
@@ -379,7 +356,7 @@ export function AirtimePurchaseClient({
 
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-                <span>Instant automated fulfilment</span>
+                <span>Provider connection unavailable</span>
               </div>
             </CardContent>
           </Card>
@@ -449,7 +426,7 @@ export function AirtimePurchaseClient({
             </div>
             <h3 className="mt-4 text-xl font-bold text-slate-900 dark:text-white">Recharge Successful</h3>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Your line has been credited instantly.
+              The provider confirmed the airtime credit.
             </p>
 
             <div className="my-5 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 p-4 text-left space-y-2 text-xs">

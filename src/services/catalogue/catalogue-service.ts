@@ -27,6 +27,7 @@ import { recordAuditEvent } from '@/lib/security/audit';
 import type { AuthenticatedContext } from '@/lib/security/auth-guards';
 import { ApplicationError } from '@/lib/security/errors';
 import { getOrSetPublicCatalogueCache, invalidateCatalogueCache } from './catalogue-cache';
+import { getSupplierAdapter } from '@/services/fulfilment/registry';
 import {
   calculateBundlePriceQuote,
   type PricingEngineConfigInput,
@@ -1752,6 +1753,18 @@ export async function upsertAdminSupplierMapping(
     .limit(1);
   if (!supplier) {
     throw new ApplicationError('NOT_FOUND', 'Supplier integration slot not found.', 404);
+  }
+
+  const adapter = getSupplierAdapter(supplier.code);
+  if (
+    (input.mappingStatus === 'VERIFIED' || input.isActive) &&
+    (adapter.meta.isTemplateOnly || !adapter.meta.isLiveCapable || supplier.integrationStatus !== 'VERIFIED')
+  ) {
+    throw new ApplicationError(
+      'CONFLICT',
+      'This supplier has no verified live capability; mappings must remain inactive and unverified.',
+      409,
+    );
   }
 
   const [bundle] = await db

@@ -1,58 +1,34 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Bell, CheckCheck, Loader2, Sparkles, Filter } from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { useState } from 'react';
+import { Check, CheckCheck, Loader2 } from 'lucide-react';
+import { Card, CardHeader, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-
-interface NotificationItem {
-  id: string;
-  channel: string;
-  title: string;
-  body: string;
-  isRead: boolean;
-  createdAt: string;
-}
+import { markNotificationsRead, useNotificationHistory } from '@/lib/notifications-client';
 
 export function NotificationsCentreClient({ portalRole = 'customer' }: { portalRole?: string }) {
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'ALL' | 'UNREAD'>('ALL');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [updatingAll, setUpdatingAll] = useState(false);
+  const { data, error, isLoading, isValidating, mutate, size, setSize, notifications, unreadCount, hasMore } = useNotificationHistory();
 
-  const loadNotifications = async () => {
+  const handleMarkRead = async (id?: string) => {
+    setActionError(null);
+    if (id) setUpdatingId(id);
+    else setUpdatingAll(true);
     try {
-      setLoading(true);
-      const res = await fetch('/api/customer/notifications');
-      if (res.ok) {
-        const json = await res.json();
-        if (json.ok && json.data?.notifications) {
-          setNotifications(json.data.notifications);
-        }
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadNotifications();
-  }, []);
-
-  const handleMarkAllRead = async () => {
-    try {
-      await fetch('/api/customer/notifications', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      await markNotificationsRead(id);
+      await mutate();
     } catch {
-      // Ignore
+      setActionError('Unable to update notifications. Please try again.');
+    } finally {
+      setUpdatingId(null);
+      setUpdatingAll(false);
     }
   };
 
   const filtered = notifications.filter((n) => (filter === 'UNREAD' ? !n.isRead : true));
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
     <div className="space-y-6">
@@ -62,12 +38,12 @@ export function NotificationsCentreClient({ portalRole = 'customer' }: { portalR
             Notification Centre
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Real-time delivery receipts, order updates, and platform alerts.
+            Recent account updates and platform alerts for your {portalRole} account.
           </p>
         </div>
         <div className="flex items-center gap-2">
           {unreadCount > 0 && (
-            <Button variant="outline" size="sm" onClick={handleMarkAllRead}>
+              <Button variant="outline" size="sm" onClick={() => handleMarkRead()} disabled={updatingAll}>
               <CheckCheck className="mr-1.5 h-3.5 w-3.5" />
               <span>Mark all as read</span>
             </Button>
@@ -103,7 +79,12 @@ export function NotificationsCentreClient({ portalRole = 'customer' }: { portalR
           </div>
         </CardHeader>
         <CardContent>
-          {loading ? (
+          {(actionError || (error && !data)) && (
+            <p role="alert" className="mb-4 text-sm text-destructive">
+              {actionError ?? 'Notifications could not be loaded. Please try again shortly.'}
+            </p>
+          )}
+          {isLoading ? (
             <div className="flex items-center justify-center py-12 text-slate-400">
               <Loader2 className="h-6 w-6 animate-spin" />
             </div>
@@ -131,17 +112,45 @@ export function NotificationsCentreClient({ portalRole = 'customer' }: { portalR
                         {item.body}
                       </p>
                     </div>
-                    <span className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                      {new Date(item.createdAt).toLocaleString([], {
-                        dateStyle: 'medium',
-                        timeStyle: 'short',
-                      })}
-                    </span>
+                    <div className="flex shrink-0 flex-col items-end gap-2">
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                        {new Date(item.createdAt).toLocaleString([], {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })}
+                      </span>
+                      {!item.isRead && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={updatingId === item.id || updatingAll}
+                          onClick={() => handleMarkRead(item.id)}
+                        >
+                          <Check data-icon="inline-start" />
+                          Mark as read
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
           )}
+          {!isLoading && hasMore ? (
+            <div className="flex justify-center pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isValidating}
+                onClick={() => void setSize(size + 1)}
+              >
+                {isValidating ? <Loader2 data-icon="inline-start" className="animate-spin" /> : null}
+                Load older notifications
+              </Button>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
     </div>

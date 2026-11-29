@@ -53,7 +53,7 @@ export const PUBLIC_NAV_LINKS: readonly PublicNavLink[] = [
 export const CUSTOMER_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Home', href: '/dashboard', icon: 'layout-dashboard', description: 'Account summary, quick actions and activity' },
   { label: 'Buy Data', href: '/dashboard/buy-data', icon: 'wifi', description: 'Purchase retail mobile data bundles' },
-  { label: 'Airtime', href: '/dashboard/airtime', icon: 'phone', description: 'Instant mobile VTU top-up with discounts' },
+  { label: 'Airtime', href: '/dashboard/airtime', icon: 'phone', description: 'Airtime catalogue and provider status' },
   { label: 'Bills & TV', href: '/dashboard/bills', icon: 'zap', description: 'Electricity meter recharge and Cable TV bouquet renewals' },
   { label: 'Gift Cards & Gaming', href: '/dashboard/digital-products', icon: 'gift', description: 'Digital game tokens and store gift cards' },
   { label: 'Wallet', href: '/dashboard/wallet', icon: 'wallet', description: 'NGN wallet ledger and funding architecture' },
@@ -79,7 +79,7 @@ export const RESELLER_NAV_ITEMS: readonly NavItem[] = [
 ] as const;
 
 export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
-  { label: 'Overview', href: '/admin', icon: 'layout-dashboard', description: 'Platform health and operational metrics' },
+  { label: 'Home', href: '/admin', icon: 'layout-dashboard', description: 'Platform health and operational metrics' },
   { label: 'Customers', href: '/admin/users', icon: 'users', description: 'Retail customer directory and status' },
   { label: 'Resellers', href: '/admin/resellers', icon: 'building', description: 'Wholesale partner accounts and tiers' },
   { label: 'Digital Services', href: '/admin/services', icon: 'layers', description: 'Multi-service providers, products and catalogue' },
@@ -88,6 +88,7 @@ export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Orders', href: '/admin/orders', icon: 'shopping-bag', description: 'End-to-end order and fulfilment queue' },
   { label: 'Suppliers', href: '/admin/suppliers', icon: 'server', description: 'Upstream aggregator adapters and mappings' },
   { label: 'Payments', href: '/admin/payments', icon: 'credit-card', description: 'Paystack settlements and webhook logs' },
+  { label: 'Notifications', href: '/admin/notifications', icon: 'bell', description: 'Account and platform activity alerts' },
   { label: 'Reports', href: '/admin/reports', icon: 'file-text', description: 'Reconciliation and ledger audit exports' },
   { label: 'Settings', href: '/admin/settings', icon: 'settings', description: 'Platform configuration and access control' },
 ] as const;

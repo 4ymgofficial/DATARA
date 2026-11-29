@@ -18,16 +18,19 @@ import type { AuthenticatedContext } from '@/lib/security/auth-guards';
 import { ApplicationError } from '@/lib/security/errors';
 import { NetworkCode, FulfilmentStatus } from '@/types/domain';
 
-export function getSupplierAdapter(code: string, credentials?: Record<string, string>): StandardisedSupplierAdapter {
+export function getSupplierAdapter(
+  code: string,
+  _credentials?: Record<string, string>,
+): StandardisedSupplierAdapter {
   switch (code.toUpperCase()) {
     case 'ABS_VENDOR':
-      return new AbsVendorAdapter({ apiKey: credentials?.apiKey });
+      return new AbsVendorAdapter();
     case 'MELE_DATA':
-      return new MeleDataAdapter({ apiKey: credentials?.apiKey });
+      return new MeleDataAdapter();
     case 'VTUGATE':
-      return new VtuGateAdapter({ apiKey: credentials?.apiKey });
+      return new VtuGateAdapter();
     default:
-      return new AbsVendorAdapter({ apiKey: credentials?.apiKey });
+      throw new ApplicationError('VALIDATION_ERROR', `No supplier adapter is registered for ${code}.`, 400);
   }
 }
 
@@ -41,7 +44,8 @@ export async function ensureDefaultSuppliersExist(): Promise<void> {
       integrationStatus: 'TEMPLATE_ONLY' as const,
       priorityOrder: 1,
       isActive: false,
-      apiBaseUrl: 'https://api.absvendor.com/v1',
+      apiBaseUrl: null,
+      docsReferenceUrl: null,
       supportedNetworks: ['MTN', 'AIRTEL', 'GLO', '9MOBILE'],
       timeoutMs: 15000,
     },
@@ -52,7 +56,8 @@ export async function ensureDefaultSuppliersExist(): Promise<void> {
       integrationStatus: 'TEMPLATE_ONLY' as const,
       priorityOrder: 2,
       isActive: false,
-      apiBaseUrl: 'https://api.meledata.ng/v1',
+      apiBaseUrl: null,
+      docsReferenceUrl: null,
       supportedNetworks: ['MTN', 'AIRTEL', 'GLO', '9MOBILE'],
       timeoutMs: 15000,
     },
@@ -63,7 +68,8 @@ export async function ensureDefaultSuppliersExist(): Promise<void> {
       integrationStatus: 'TEMPLATE_ONLY' as const,
       priorityOrder: 3,
       isActive: false,
-      apiBaseUrl: 'https://api.vtugate.com/v2',
+      apiBaseUrl: 'https://api.vtugate.com',
+      docsReferenceUrl: 'https://vtugate.com/docs',
       supportedNetworks: ['MTN', 'AIRTEL', 'GLO', '9MOBILE'],
       timeoutMs: 15000,
     },
@@ -82,35 +88,40 @@ export async function listAllSuppliersWithHealth() {
   const db = getDb();
   const rows = await db.select().from(suppliers).orderBy(asc(suppliers.priorityOrder));
 
-  return rows.map((s) => ({
+  return rows.map((s) => {
+    const meta = getSupplierAdapter(s.adapterKey).meta;
+    return {
     id: s.id,
     code: s.code,
     name: s.name,
     adapterKey: s.adapterKey,
-    integrationStatus: s.integrationStatus,
-    connectionStatus: s.connectionStatus,
+    integrationStatus: meta.isTemplateOnly ? 'TEMPLATE_ONLY' : s.integrationStatus,
+    connectionStatus: meta.isTemplateOnly ? 'NOT_VERIFIED' : s.connectionStatus,
     priorityOrder: s.priorityOrder,
-    isActive: s.isActive,
+    isActive: s.isActive && !meta.isTemplateOnly,
+    isTemplateOnly: meta.isTemplateOnly,
+    isLiveCapable: meta.isLiveCapable,
+    supportedServices: meta.supportedServices,
     isSuspended: s.isSuspended,
     suspensionReason: s.suspensionReason,
     timeoutMs: s.timeoutMs,
     rateLimitPerMinute: s.rateLimitPerMinute,
-    apiBaseUrl: s.apiBaseUrl,
+    apiBaseUrl: meta.apiBaseUrl,
     supportedNetworks: s.supportedNetworks as NetworkCode[],
     capabilities: s.capabilities,
-    docsVerified: s.docsVerified,
-    docsReferenceUrl: s.docsReferenceUrl,
-    lastHealthCheckAt: s.lastHealthCheckAt?.toISOString() ?? null,
-    lastHealthCheckStatus: s.lastHealthCheckStatus,
-    lastHealthCheckMessage: s.lastHealthCheckMessage,
-    averageResponseMs: s.averageResponseMs,
-    reliabilityScoreBps: s.reliabilityScoreBps,
-    totalAttempts: s.totalAttempts,
-    successfulAttempts: s.successfulAttempts,
-    failedAttempts: s.failedAttempts,
-    unknownAttempts: s.unknownAttempts,
-    availableBalanceKobo: s.availableBalanceKobo,
-    balanceSyncedAt: s.balanceSyncedAt?.toISOString() ?? null,
+    docsVerified: Boolean(meta.docsUrl),
+    docsReferenceUrl: meta.docsUrl,
+    lastHealthCheckAt: meta.isTemplateOnly ? null : s.lastHealthCheckAt?.toISOString() ?? null,
+    lastHealthCheckStatus: meta.isTemplateOnly ? 'NOT_TESTED' : s.lastHealthCheckStatus,
+    lastHealthCheckMessage: meta.isTemplateOnly ? 'Template adapter; no network request was made.' : s.lastHealthCheckMessage,
+    averageResponseMs: meta.isTemplateOnly ? null : s.averageResponseMs,
+    reliabilityScoreBps: meta.isTemplateOnly ? 0 : s.reliabilityScoreBps,
+    totalAttempts: meta.isTemplateOnly ? 0 : s.totalAttempts,
+    successfulAttempts: meta.isTemplateOnly ? 0 : s.successfulAttempts,
+    failedAttempts: meta.isTemplateOnly ? 0 : s.failedAttempts,
+    unknownAttempts: meta.isTemplateOnly ? 0 : s.unknownAttempts,
+    availableBalanceKobo: meta.isTemplateOnly ? null : s.availableBalanceKobo,
+    balanceSyncedAt: meta.isTemplateOnly ? null : s.balanceSyncedAt?.toISOString() ?? null,
     circuitState: s.circuitState,
     circuitOpenedAt: s.circuitOpenedAt?.toISOString() ?? null,
     circuitNextRetryAt: s.circuitNextRetryAt?.toISOString() ?? null,
@@ -118,7 +129,8 @@ export async function listAllSuppliersWithHealth() {
     consecutiveTimeouts: s.consecutiveTimeouts,
     createdAt: s.createdAt.toISOString(),
     updatedAt: s.updatedAt.toISOString(),
-  }));
+    };
+  });
 }
 
 function serializeEncryptedPayload(encrypted: ReturnType<typeof encryptCredential>): string {
@@ -188,6 +200,21 @@ export async function upsertSupplierConfig(
     throw new ApplicationError('NOT_FOUND', 'Supplier not found.', 404);
   }
 
+  const meta = getSupplierAdapter(existing.adapterKey).meta;
+  if (
+    (input.isActive && (meta.isTemplateOnly || !meta.isLiveCapable || existing.integrationStatus !== 'VERIFIED')) ||
+    (meta.isTemplateOnly && (
+      Boolean(input.apiKeyCredential?.trim()) ||
+      Boolean(input.apiBaseUrl && input.apiBaseUrl !== meta.apiBaseUrl)
+    ))
+  ) {
+    throw new ApplicationError(
+      'CONFLICT',
+      'This supplier adapter is template-only. Live activation, credentials, and unverified endpoints are disabled.',
+      409,
+    );
+  }
+
   await db.transaction(async (tx) => {
     await tx
       .update(suppliers)
@@ -198,7 +225,7 @@ export async function upsertSupplierConfig(
         priorityOrder: input.priorityOrder,
         timeoutMs: input.timeoutMs,
         rateLimitPerMinute: input.rateLimitPerMinute,
-        apiBaseUrl: input.apiBaseUrl ?? existing.apiBaseUrl,
+        apiBaseUrl: meta.isTemplateOnly ? meta.apiBaseUrl : input.apiBaseUrl ?? existing.apiBaseUrl,
         supportedNetworks: input.supportedNetworks,
         integrationStatus: input.apiKeyCredential ? 'CONFIGURED' : existing.integrationStatus,
         updatedAt: new Date(),
@@ -259,8 +286,7 @@ export async function runSupplierHealthCheck(supplierId: string): Promise<{
     throw new ApplicationError('NOT_FOUND', 'Supplier not found.', 404);
   }
 
-  const credentials = await getSupplierCredentials(supplierId);
-  const adapter = getSupplierAdapter(sup.code, credentials);
+  const adapter = getSupplierAdapter(sup.code);
   const checkResult = await adapter.verifyConnection();
 
   let balanceKobo: number | null = null;

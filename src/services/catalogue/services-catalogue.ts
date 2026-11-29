@@ -135,7 +135,7 @@ export async function ensureCoreServicesCatalogue(): Promise<void> {
         slug: prov.slug,
         brandColorHex: prov.brandColorHex,
         sortOrder: prov.sortOrder,
-        isActive: true,
+        isActive: false,
       })
       .onConflictDoNothing({ target: serviceProviders.code });
   }
@@ -612,8 +612,8 @@ export async function ensureCoreServicesCatalogue(): Promise<void> {
         resellerDiscountPercentBps: p.resellerDiscountPercentBps,
         feeKobo: p.feeKobo,
         inputRequirements: p.inputRequirements,
-        isActive: true,
-        isFeatured: p.isFeatured,
+      isActive: false,
+      isFeatured: p.isFeatured,
         displayOrder: p.displayOrder,
       })
       .onConflictDoNothing({ target: serviceProducts.sku });

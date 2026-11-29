@@ -15,6 +15,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatNairaFromKobo } from '@/lib/utils/currency';
+import { SERVICE_FULFILMENT_AVAILABLE } from '@/services/fulfilment/service-capabilities';
 
 interface Provider {
   id: string;
@@ -146,6 +147,15 @@ export function AdminServicesClient() {
         </Button>
       </div>
 
+      {!SERVICE_FULFILMENT_AVAILABLE && (
+        <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-100">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <p>
+            Provider records and starter prices are configuration placeholders, not live supplier data. Customer catalogues hide them, and activation is blocked until a verified service-capable integration is implemented.
+          </p>
+        </div>
+      )}
+
       {/* Tabs */}
       <div className="flex border-b border-slate-200 dark:border-slate-800">
         <button
@@ -236,12 +246,12 @@ export function AdminServicesClient() {
                         <div className="flex items-center gap-2">
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              prov.isActive
+                              SERVICE_FULFILMENT_AVAILABLE && prov.isActive
                                 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                : 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
+                                : 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200'
                             }`}
                           >
-                            {prov.isActive ? 'Active' : 'Disabled'}
+                            {!SERVICE_FULFILMENT_AVAILABLE ? 'Unavailable' : prov.isActive ? 'Active' : 'Disabled'}
                           </span>
                           {prov.isInMaintenance && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
@@ -264,7 +274,7 @@ export function AdminServicesClient() {
                           <Button
                             variant={prov.isActive ? 'outline' : 'primary'}
                             size="sm"
-                            disabled={updatingId === prov.id}
+                            disabled={updatingId === prov.id || (!SERVICE_FULFILMENT_AVAILABLE && !prov.isActive)}
                             onClick={() => handleToggleProvider(prov, 'isActive')}
                             className="text-[11px]"
                           >
@@ -306,9 +316,11 @@ export function AdminServicesClient() {
                       </td>
                       <td className="px-4 py-3 text-slate-500">{p.productType}</td>
                       <td className="px-4 py-3 font-mono font-bold text-slate-900 dark:text-white">
-                        {p.fixedPriceKobo > 0
-                          ? formatNairaFromKobo(p.fixedPriceKobo)
-                          : `${formatNairaFromKobo(p.minAmountKobo)} – ${formatNairaFromKobo(p.maxAmountKobo)}`}
+                        {!SERVICE_FULFILMENT_AVAILABLE
+                          ? 'Provider pricing unavailable'
+                          : p.fixedPriceKobo > 0
+                            ? formatNairaFromKobo(p.fixedPriceKobo)
+                            : `${formatNairaFromKobo(p.minAmountKobo)} – ${formatNairaFromKobo(p.maxAmountKobo)}`}
                       </td>
                       <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
                         {(p.customerDiscountPercentBps / 100).toFixed(1)}% / {(p.resellerDiscountPercentBps / 100).toFixed(1)}%
@@ -316,19 +328,19 @@ export function AdminServicesClient() {
                       <td className="px-4 py-3">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            p.isActive
+                            SERVICE_FULFILMENT_AVAILABLE && p.isActive
                               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
+                              : 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200'
                           }`}
                         >
-                          {p.isActive ? 'Active' : 'Disabled'}
+                          {!SERVICE_FULFILMENT_AVAILABLE ? 'Unavailable' : p.isActive ? 'Active' : 'Disabled'}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right">
                         <Button
                           variant={p.isActive ? 'outline' : 'primary'}
                           size="sm"
-                          disabled={updatingId === p.id}
+                          disabled={updatingId === p.id || (!SERVICE_FULFILMENT_AVAILABLE && !p.isActive)}
                           onClick={() => handleToggleProduct(p)}
                           className="text-[11px]"
                         >

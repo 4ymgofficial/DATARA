@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { listServiceProducts, listServiceProviders } from '@/services/catalogue/services-catalogue';
 import { ServiceCategory } from '@/types/domain';
 import { ApplicationError, toSafeErrorResponse } from '@/lib/security/errors';
+import { SERVICE_FULFILMENT_AVAILABLE } from '@/services/fulfilment/service-capabilities';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,14 +20,22 @@ export async function GET(req: NextRequest) {
 
     const [providers, products] = await Promise.all([
       listServiceProviders(category),
-      listServiceProducts({ category, providerCode, search }),
+      SERVICE_FULFILMENT_AVAILABLE
+        ? listServiceProducts({ category, providerCode, search })
+        : Promise.resolve([]),
     ]);
 
     return NextResponse.json({
       ok: true,
       data: {
-        providers,
+        providers: SERVICE_FULFILMENT_AVAILABLE
+          ? providers
+          : providers.map((provider) => ({ ...provider, isActive: false })),
         products,
+        fulfilmentAvailable: SERVICE_FULFILMENT_AVAILABLE,
+        unavailableReason: SERVICE_FULFILMENT_AVAILABLE
+          ? null
+          : 'A verified service provider is not configured.',
       },
     });
   } catch (err) {

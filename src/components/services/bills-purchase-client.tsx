@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import {
   Zap,
@@ -19,27 +19,11 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button, buttonClassName } from '@/components/ui/button';
 import { Input, FormField, Select } from '@/components/ui/input';
 import { formatNairaFromKobo } from '@/lib/utils/currency';
-
-interface Provider {
-  id: string;
-  code: string;
-  name: string;
-  category: string;
-}
-
-interface Product {
-  id: string;
-  sku: string;
-  name: string;
-  description: string;
-  providerCode: string;
-  category: string;
-  productType: string;
-  fixedPriceKobo: number;
-  minAmountKobo: number;
-  maxAmountKobo: number;
-  feeKobo: number;
-}
+import { useRequestIdempotencyKey, useServiceCheckoutData } from '@/lib/service-checkout-client';
+import {
+  SERVICE_FULFILMENT_AVAILABLE,
+  SERVICE_FULFILMENT_UNAVAILABLE_MESSAGE,
+} from '@/services/fulfilment/service-capabilities';
 
 const DISCOS = [
   { code: 'IKEDC', name: 'Ikeja Electric (IKEDC)' },
@@ -67,16 +51,20 @@ export function BillsPurchaseClient({
 }) {
   const isReseller = portalRole === 'reseller';
   const [activeTab, setActiveTab] = useState<'ELECTRICITY' | 'TV'>('ELECTRICITY');
-  const [walletBalanceKobo, setWalletBalanceKobo] = useState(initialWalletBalanceKobo);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+  const {
+    products,
+    walletBalanceKobo,
+    setWalletBalanceKobo,
+    isLoading: loading,
+    errorMessage: catalogueErrorMessage,
+  } = useServiceCheckoutData(undefined, initialWalletBalanceKobo);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Electricity Form State
   const [discoCode, setDiscoCode] = useState('IKEDC');
   const [meterType, setMeterType] = useState<'PREPAID' | 'POSTPAID'>('PREPAID');
   const [meterNumber, setMeterNumber] = useState('');
-  const [meterAmountNaira, setMeterAmountNaira] = useState<number | ''>(2000);
+  const [meterAmountNaira, setMeterAmountNaira] = useState<number | ''>('');
   const [verifyingMeter, setVerifyingMeter] = useState(false);
   const [verifiedMeterData, setVerifiedMeterData] = useState<{
     customerName: string;
@@ -110,51 +98,31 @@ export function BillsPurchaseClient({
     createdAt: string;
   } | null>(null);
 
-  useEffect(() => {
-    async function loadCatalogue() {
-      try {
-        setLoading(true);
-        const [catRes, userRes] = await Promise.all([
-          fetch('/api/services/catalogue'),
-          fetch('/api/customer/me'),
-        ]);
-
-        if (catRes.ok) {
-          const json = await catRes.json();
-          if (json.ok && json.data?.products) {
-            setProducts(json.data.products);
-          }
-        }
-        if (userRes.ok) {
-          const userJson = await userRes.json();
-          if (userJson.ok && userJson.data?.wallet?.balanceKobo !== undefined) {
-            setWalletBalanceKobo(userJson.data.wallet.balanceKobo);
-          }
-        }
-      } catch {
-        setErrorMessage('Failed to load bill products.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadCatalogue();
-  }, []);
-
   // Filter TV Bouquets for selected provider
   const availableBouquets = products.filter(
     (p) => p.category === 'TV' && p.providerCode === tvProviderCode,
   );
 
-  useEffect(() => {
-    if (availableBouquets.length > 0 && !selectedBouquetId) {
-      setSelectedBouquetId(availableBouquets[0].id);
-    }
-  }, [availableBouquets, selectedBouquetId]);
-
-  const activeBouquet = availableBouquets.find((b) => b.id === selectedBouquetId);
+  const activeBouquet =
+    availableBouquets.find((bouquet) => bouquet.id === selectedBouquetId) ?? availableBouquets[0];
+  const visibleErrorMessage = errorMessage ?? catalogueErrorMessage;
+  const { getKey: getMeterIdempotencyKey, resetKey: resetMeterIdempotencyKey } =
+    useRequestIdempotencyKey(
+      'MTR',
+      `${discoCode}|${meterType}|${meterNumber.trim()}|${meterAmountNaira}`,
+    );
+  const { getKey: getTvIdempotencyKey, resetKey: resetTvIdempotencyKey } =
+    useRequestIdempotencyKey(
+      'TV',
+      `${tvProviderCode}|${smartcardNumber.trim()}|${activeBouquet?.id ?? ''}`,
+    );
 
   // Meter Verification
   const handleVerifyMeter = async () => {
+    if (!SERVICE_FULFILMENT_AVAILABLE) {
+      setErrorMessage(SERVICE_FULFILMENT_UNAVAILABLE_MESSAGE);
+      return;
+    }
     if (!meterNumber || meterNumber.trim().length < 9) {
       setErrorMessage('Please enter a valid meter number before verifying.');
       return;
@@ -191,6 +159,10 @@ export function BillsPurchaseClient({
 
   // TV Verification
   const handleVerifyTv = async () => {
+    if (!SERVICE_FULFILMENT_AVAILABLE) {
+      setErrorMessage(SERVICE_FULFILMENT_UNAVAILABLE_MESSAGE);
+      return;
+    }
     if (!smartcardNumber || smartcardNumber.trim().length < 9) {
       setErrorMessage('Please enter a valid smartcard or IUC number.');
       return;
@@ -226,6 +198,14 @@ export function BillsPurchaseClient({
 
   // Electricity Purchase
   const handlePurchaseElectricity = async () => {
+    if (!SERVICE_FULFILMENT_AVAILABLE) {
+      setErrorMessage(SERVICE_FULFILMENT_UNAVAILABLE_MESSAGE);
+      return;
+    }
+    if (!verifiedMeterData || verifiedMeterData.meterNumber !== meterNumber.trim()) {
+      setErrorMessage('Verify this meter with the provider before purchasing.');
+      return;
+    }
     const rawKobo = typeof meterAmountNaira === 'number' ? meterAmountNaira * 100 : 0;
     if (rawKobo < 50000) {
       setErrorMessage('Minimum electricity payment is ₦500.');
@@ -242,7 +222,7 @@ export function BillsPurchaseClient({
     setSubmitting(true);
     setErrorMessage(null);
     try {
-      const idempotencyKey = `MTR-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+      const idempotencyKey = getMeterIdempotencyKey();
       const res = await fetch('/api/services/purchase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -254,8 +234,8 @@ export function BillsPurchaseClient({
           serviceDetails: {
             discoCode,
             meterType,
-            customerName: verifiedMeterData?.customerName ?? 'Verified Customer',
-            address: verifiedMeterData?.address ?? 'Customer Service Address',
+            customerName: verifiedMeterData.customerName,
+            address: verifiedMeterData.address,
           },
         }),
       });
@@ -269,6 +249,7 @@ export function BillsPurchaseClient({
       if (typeof json.data.walletBalanceAfterKobo === 'number') {
         setWalletBalanceKobo(json.data.walletBalanceAfterKobo);
       }
+      resetMeterIdempotencyKey();
 
       setReceipt({
         reference: ord.reference,
@@ -290,11 +271,19 @@ export function BillsPurchaseClient({
 
   // TV Purchase
   const handlePurchaseTv = async () => {
+    if (!SERVICE_FULFILMENT_AVAILABLE) {
+      setErrorMessage(SERVICE_FULFILMENT_UNAVAILABLE_MESSAGE);
+      return;
+    }
+    if (!verifiedTvData || verifiedTvData.smartcardNumber !== smartcardNumber.trim()) {
+      setErrorMessage('Verify this account with the provider before purchasing.');
+      return;
+    }
     if (!activeBouquet) return;
     setSubmitting(true);
     setErrorMessage(null);
     try {
-      const idempotencyKey = `TV-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+      const idempotencyKey = getTvIdempotencyKey();
       const res = await fetch('/api/services/purchase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -305,7 +294,7 @@ export function BillsPurchaseClient({
           serviceDetails: {
             providerCode: tvProviderCode,
             bouquetName: activeBouquet.name,
-            customerName: verifiedTvData?.customerName ?? 'Subscribed Account',
+            customerName: verifiedTvData.customerName,
           },
         }),
       });
@@ -319,6 +308,7 @@ export function BillsPurchaseClient({
       if (typeof json.data.walletBalanceAfterKobo === 'number') {
         setWalletBalanceKobo(json.data.walletBalanceAfterKobo);
       }
+      resetTvIdempotencyKey();
 
       setReceipt({
         reference: ord.reference,
@@ -350,7 +340,7 @@ export function BillsPurchaseClient({
             {isReseller ? 'Wholesale Utility & Cable TV' : 'Electricity & Cable TV Subscriptions'}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Instant meter token generation, utility bill settlement, and TV bouquet renewals.
+            Utility and TV catalogue with provider availability shown before checkout.
           </p>
         </div>
         <div className="flex items-center gap-3 bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
@@ -404,10 +394,16 @@ export function BillsPurchaseClient({
         </button>
       </div>
 
-      {errorMessage && (
+      {!SERVICE_FULFILMENT_AVAILABLE && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          {SERVICE_FULFILMENT_UNAVAILABLE_MESSAGE}
+        </div>
+      )}
+
+      {visibleErrorMessage && (
         <div className="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 p-4 text-xs text-[#DC4545] dark:text-red-400">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>{errorMessage}</span>
+          <span>{visibleErrorMessage}</span>
         </div>
       )}
 
@@ -484,7 +480,7 @@ export function BillsPurchaseClient({
                       type="button"
                       variant="outline"
                       onClick={handleVerifyMeter}
-                      disabled={verifyingMeter || !meterNumber}
+                      disabled={!SERVICE_FULFILMENT_AVAILABLE || verifyingMeter || !meterNumber}
                       className="shrink-0"
                     >
                       {verifyingMeter ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify'}
@@ -572,6 +568,7 @@ export function BillsPurchaseClient({
                   variant="primary"
                   size="lg"
                   disabled={
+                    !SERVICE_FULFILMENT_AVAILABLE ||
                     submitting ||
                     !meterNumber ||
                     typeof meterAmountNaira !== 'number' ||
@@ -603,7 +600,7 @@ export function BillsPurchaseClient({
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">Renew Cable TV Subscription</CardTitle>
-                <CardDescription>Instant activation for DStv, GOtv, and StarTimes decoders.</CardDescription>
+                <CardDescription>Choose a TV provider and available bouquet.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-3 gap-3">
@@ -643,7 +640,7 @@ export function BillsPurchaseClient({
                       type="button"
                       variant="outline"
                       onClick={handleVerifyTv}
-                      disabled={verifyingTv || !smartcardNumber}
+                      disabled={!SERVICE_FULFILMENT_AVAILABLE || verifyingTv || !smartcardNumber}
                       className="shrink-0"
                     >
                       {verifyingTv ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify'}
@@ -678,7 +675,7 @@ export function BillsPurchaseClient({
                   </label>
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     {availableBouquets.map((b) => {
-                      const isSelected = selectedBouquetId === b.id;
+                      const isSelected = activeBouquet?.id === b.id;
                       return (
                         <button
                           key={b.id}
@@ -743,6 +740,7 @@ export function BillsPurchaseClient({
                   variant="primary"
                   size="lg"
                   disabled={
+                    !SERVICE_FULFILMENT_AVAILABLE ||
                     submitting ||
                     !smartcardNumber ||
                     !activeBouquet ||
