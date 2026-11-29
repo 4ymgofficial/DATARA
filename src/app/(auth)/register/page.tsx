@@ -108,6 +108,19 @@ export default function RegisterPage() {
       const rolePayload = (await roleRes.json()) as {
         data?: { redirectTo?: string };
       };
+      const referralCode = new URLSearchParams(window.location.search).get('ref');
+      if (referralCode) {
+        const referralResponse = await fetch('/api/referrals', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ code: referralCode }),
+        });
+        if (!referralResponse.ok) {
+          setFormError('Account created, but this referral could not be recorded. Continue to your account; no reward is promised until eligibility is confirmed.');
+          return;
+        }
+      }
       router.replace(rolePayload?.data?.redirectTo || '/dashboard');
       router.refresh();
     } catch {

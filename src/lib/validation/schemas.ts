@@ -100,9 +100,11 @@ export const supportReplySchema = z.object({
 
 export const adminSupportUpdateSchema = z.object({
   status: z.enum(['OPEN', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER', 'ESCALATED', 'RESOLVED', 'CLOSED']).optional(),
+  priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']).optional(),
+  assignToMe: z.boolean().optional(),
   reply: z.string().trim().min(1).max(4000).optional(),
   internalNote: z.string().trim().min(1).max(4000).optional(),
-}).refine((value) => value.status !== undefined || value.reply !== undefined || value.internalNote !== undefined, {
+}).refine((value) => value.status !== undefined || value.priority !== undefined || value.assignToMe !== undefined || value.reply !== undefined || value.internalNote !== undefined, {
   message: 'Provide a status change or internal note',
 });
 

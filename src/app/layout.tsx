@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { brandConfig } from '@/config/brand';
 import { OfflineIndicator } from '@/components/shared/pwa-install-button';
+import { ServiceWorkerRegistration } from '@/components/shared/service-worker-registration';
 import { ThemeProvider } from '@/components/theme/theme-provider';
 import './globals.css';
 
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider>
           {children}
           <OfflineIndicator />
+          <ServiceWorkerRegistration />
         </ThemeProvider>
       </body>
     </html>

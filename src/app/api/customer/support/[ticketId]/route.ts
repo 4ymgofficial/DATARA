@@ -4,7 +4,7 @@ import { requireAuthenticatedApiUser } from '@/lib/security/auth-guards';
 import { ApplicationError, toSafeErrorResponse } from '@/lib/security/errors';
 import { supportReplySchema } from '@/lib/validation/schemas';
 import { getDb } from '@/services/database/client';
-import { supportTicketMessages, supportTickets } from '@/services/database/schema';
+import { supportTicketAttachments, supportTicketMessages, supportTickets } from '@/services/database/schema';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +21,11 @@ export async function GET(req: NextRequest, context: RouteContext) {
     const messages = await db.select({ id: supportTicketMessages.id, message: supportTicketMessages.message, createdAt: supportTicketMessages.createdAt })
       .from(supportTicketMessages).where(and(eq(supportTicketMessages.ticketId, ticketId), eq(supportTicketMessages.isInternal, false)))
       .orderBy(asc(supportTicketMessages.createdAt));
-    return NextResponse.json({ ok: true, data: { ticket, messages } });
+    const attachments = await db.select({ id: supportTicketAttachments.id, fileName: supportTicketAttachments.fileName,
+      contentType: supportTicketAttachments.contentType, sizeBytes: supportTicketAttachments.sizeBytes, createdAt: supportTicketAttachments.createdAt })
+      .from(supportTicketAttachments).where(eq(supportTicketAttachments.ticketId, ticketId))
+      .orderBy(asc(supportTicketAttachments.createdAt));
+    return NextResponse.json({ ok: true, data: { ticket, messages, attachments } });
   } catch (error) {
     const status = error instanceof ApplicationError ? error.statusCode : 500;
     return NextResponse.json(toSafeErrorResponse(error), { status });

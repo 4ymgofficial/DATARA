@@ -5,6 +5,7 @@
 import {
   boolean,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -57,6 +58,21 @@ export const supportTickets = pgTable(
     index('support_tickets_user_idx').on(table.userId),
     index('support_tickets_status_idx').on(table.status),
   ],
+);
+
+export const supportTicketAttachments = pgTable(
+  'support_ticket_attachments',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    ticketId: uuid('ticket_id').notNull().references(() => supportTickets.id, { onDelete: 'cascade' }),
+    uploadedByUserId: uuid('uploaded_by_user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    blobPath: text('blob_path').notNull().unique(),
+    fileName: varchar('file_name', { length: 255 }).notNull(),
+    contentType: varchar('content_type', { length: 100 }).notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('support_ticket_attachments_ticket_idx').on(table.ticketId, table.createdAt)],
 );
 
 export const supportTicketMessages = pgTable(

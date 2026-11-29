@@ -60,6 +60,8 @@ export const CUSTOMER_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Transactions', href: '/dashboard/transactions', icon: 'receipt', description: 'Order receipts and payment history' },
   { label: 'Notifications', href: '/dashboard/notifications', icon: 'bell', description: 'Activity alerts and order updates' },
   { label: 'Profile', href: '/dashboard/profile', icon: 'user', description: 'Personal details and security preferences' },
+  { label: 'Business & Bulk', href: '/dashboard/business', icon: 'building', description: 'Organization account, beneficiaries and bulk services' },
+  { label: 'Referrals', href: '/dashboard/referrals', icon: 'gift', description: 'Referral code, progress and confirmed rewards' },
   { label: 'Support', href: '/dashboard/support', icon: 'life-buoy', description: 'Dispute resolution and help desk' },
 ] as const;
 
@@ -75,6 +77,7 @@ export const RESELLER_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Customers', href: '/reseller/customers', icon: 'users', description: 'Manage downstream retail buyers' },
   { label: 'Earnings', href: '/reseller/earnings', icon: 'trending-up', description: 'Margin spreads and commission tracking' },
   { label: 'Analytics', href: '/reseller/analytics', icon: 'bar-chart', description: 'Network mix and sales velocity' },
+  { label: 'Storefront', href: '/reseller/storefront', icon: 'shopping-bag', description: 'Configure your DATARA-branded public store' },
   { label: 'Profile', href: '/reseller/profile', icon: 'user', description: 'Business profile and settlement settings' },
 ] as const;
 
@@ -82,6 +85,7 @@ export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Home', href: '/admin', icon: 'layout-dashboard', description: 'Platform health and operational metrics' },
   { label: 'Customers', href: '/admin/users', icon: 'users', description: 'Retail customer directory and status' },
   { label: 'Resellers', href: '/admin/resellers', icon: 'building', description: 'Wholesale partner accounts and tiers' },
+  { label: 'Businesses', href: '/admin/business', icon: 'building', description: 'Organization profiles and spending caps' },
   { label: 'Digital Services', href: '/admin/services', icon: 'layers', description: 'Multi-service providers, products and catalogue' },
   { label: 'Networks', href: '/admin/networks', icon: 'radio', description: 'Nigerian MNO configurations and routing' },
   { label: 'Data Bundles', href: '/admin/bundles', icon: 'package', description: 'Product catalogue and price books' },
@@ -89,6 +93,7 @@ export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Suppliers', href: '/admin/suppliers', icon: 'server', description: 'Upstream aggregator adapters and mappings' },
   { label: 'Payments', href: '/admin/payments', icon: 'credit-card', description: 'Paystack settlements and webhook logs' },
   { label: 'Support Inbox', href: '/admin/support', icon: 'life-buoy', description: 'Customer requests and escalations' },
+  { label: 'Referral Campaigns', href: '/admin/referrals', icon: 'gift', description: 'Manage referral eligibility and ledger-backed rewards' },
   { label: 'Notifications', href: '/admin/notifications', icon: 'bell', description: 'Account and platform activity alerts' },
   { label: 'Reports', href: '/admin/reports', icon: 'file-text', description: 'Reconciliation and ledger audit exports' },
   { label: 'Settings', href: '/admin/settings', icon: 'settings', description: 'Platform configuration and access control' },

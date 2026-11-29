@@ -1,0 +1,18 @@
+'use client';
+
+import useSWR from 'swr';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { formatNairaFromKobo } from '@/lib/utils/currency';
+
+type Campaign = { id: string; name: string; status: string; rewardAmountKobo: number; qualifyingSpendKobo: number; startsAt: string | null; endsAt: string | null };
+const fetcher = async (url: string) => { const response = await fetch(url, { cache: 'no-store' }); const json = await response.json(); if (!response.ok) throw new Error(json.error?.message ?? 'Unable to load campaigns.'); return json.data; };
+export function ReferralCampaignsClient() {
+  const { data, error, mutate } = useSWR<{ campaigns: Campaign[] }>('/api/admin/referrals/campaigns', fetcher);
+  async function create(form: FormData) {
+    const response = await fetch('/api/admin/referrals/campaigns', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: form.get('name'), status: form.get('status'), rewardType: 'WALLET_CREDIT', rewardAmountKobo: Number(form.get('rewardAmountKobo')), qualifyingSpendKobo: Number(form.get('qualifyingSpendKobo')), startsAt: form.get('startsAt') || undefined, endsAt: form.get('endsAt') || undefined }) });
+    const json = await response.json(); if (!response.ok) throw new Error(json.error?.message ?? 'Unable to create campaign.'); await mutate();
+  }
+  return <div className="flex flex-col gap-6"><Card><CardHeader><CardTitle>Referral campaigns</CardTitle><CardDescription>Wallet-credit benefits only. Rewards are not credited until qualifying spend is verified by the order and ledger system.</CardDescription></CardHeader><CardContent><form action={create} className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Campaign name<Input name="name" required minLength={2} maxLength={120} /></label><label className="grid gap-1 text-sm">Status<select name="status" className="h-10 rounded-md border bg-background px-3"><option value="DRAFT">Draft</option><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option></select></label><label className="grid gap-1 text-sm">Reward amount (kobo)<Input name="rewardAmountKobo" type="number" min="1" max="1000000" required /></label><label className="grid gap-1 text-sm">Qualifying purchase (kobo)<Input name="qualifyingSpendKobo" type="number" min="0" required /></label><label className="grid gap-1 text-sm">Starts at<Input name="startsAt" type="datetime-local" /></label><label className="grid gap-1 text-sm">Ends at<Input name="endsAt" type="datetime-local" /></label><Button>Create campaign</Button></form></CardContent></Card><Card><CardHeader><CardTitle>Configured campaigns</CardTitle><CardDescription>Campaign state and reward amount are visible only to authorized administrators.</CardDescription></CardHeader><CardContent>{error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}{data?.campaigns.length ? <ul className="flex flex-col gap-2">{data.campaigns.map((campaign) => <li key={campaign.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"><div><p className="font-medium">{campaign.name}</p><p className="text-xs text-muted-foreground">{campaign.status} · qualifying spend {formatNairaFromKobo(campaign.qualifyingSpendKobo)}</p></div><span className="font-semibold">{formatNairaFromKobo(campaign.rewardAmountKobo)}</span></li>)}</ul> : <p className="text-sm text-muted-foreground">No campaigns yet.</p>}</CardContent></Card></div>;
+}
