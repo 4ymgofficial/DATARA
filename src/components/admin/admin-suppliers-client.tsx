@@ -15,6 +15,9 @@ export interface AdminSupplierItem {
   readonly code: string;
   readonly name: string;
   readonly adapterKey: string;
+  readonly isTemplateOnly: boolean;
+  readonly isLiveCapable: boolean;
+  readonly supportedServices: readonly string[];
   readonly integrationStatus: string;
   readonly connectionStatus: string;
   readonly priorityOrder: number;
@@ -119,9 +122,9 @@ export function AdminSuppliersClient({
     supplierProductName: '',
     supplierCategory: '',
     supplierCostNaira: '',
-    supplierAvailabilityStatus: 'AVAILABLE' as const,
-    mappingStatus: 'VERIFIED' as const,
-    isActive: true,
+    supplierAvailabilityStatus: 'UNKNOWN' as const,
+    mappingStatus: 'DRAFT' as const,
+    isActive: false,
   });
 
   async function refreshData() {
@@ -261,8 +264,8 @@ export function AdminSuppliersClient({
         />
         <StatMetric
           label="Average Response"
-          value={selectedSupplier?.averageResponseMs ? `${selectedSupplier.averageResponseMs}ms` : '18ms'}
-          caption={`${selectedSupplier?.code ?? 'ABS_VENDOR'} telemetry`}
+          value={selectedSupplier?.averageResponseMs ? `${selectedSupplier.averageResponseMs}ms` : 'Not measured'}
+          caption={selectedSupplier?.isTemplateOnly ? 'No live telemetry available' : `${selectedSupplier?.code ?? 'Supplier'} telemetry`}
         />
       </div>
 
@@ -290,6 +293,11 @@ export function AdminSuppliersClient({
           <span>{successMessage}</span>
         </div>
       ) : null}
+
+      <div role="status" aria-live="polite" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-100">
+        <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <p>Supplier slots are template-only. Live credentials, health checks, catalogue sync, balances, and verified mappings stay unavailable until a provider adapter and its documentation are verified.</p>
+      </div>
 
       {/* Segmented Tab Navigation */}
       <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
@@ -354,8 +362,8 @@ export function AdminSuppliersClient({
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-sm text-[#101D3A] dark:text-white">{sup.code}</span>
                         <StatusIndicator
-                          tone={sup.isActive && !sup.isSuspended ? 'success' : 'neutral'}
-                          label={sup.isSuspended ? 'SUSPENDED' : sup.isActive ? 'ACTIVE' : 'INACTIVE'}
+  tone={sup.isSuspended ? 'error' : sup.isTemplateOnly ? 'warning' : sup.isActive ? 'success' : 'neutral'}
+  label={sup.isSuspended ? 'SUSPENDED' : sup.isTemplateOnly ? 'TEMPLATE ONLY' : sup.isActive ? 'ACTIVE' : 'INACTIVE'}
                         />
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{sup.name}</p>
@@ -371,46 +379,49 @@ export function AdminSuppliersClient({
             {selectedSupplier && (
               <Card>
                 <CardHeader>
-                  <CardTitle className="flex items-center justify-between">
+                  <CardTitle className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <span>{selectedSupplier.name} ({selectedSupplier.code})</span>
                     <div className="flex items-center gap-2">
                       <Button
                         size="sm"
                         variant="outline"
                         onClick={() => handleHealthCheck(selectedSupplier.id)}
-                        disabled={actionLoading === `health-${selectedSupplier.id}`}
+                        disabled={selectedSupplier.isTemplateOnly || actionLoading === `health-${selectedSupplier.id}`}
                       >
                         {actionLoading === `health-${selectedSupplier.id}` ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
-                          <Activity className="h-3.5 w-3.5 text-emerald-600" />
+                          <Activity className={selectedSupplier.isTemplateOnly ? 'h-3.5 w-3.5 text-slate-400' : 'h-3.5 w-3.5 text-emerald-600'} />
                         )}
-                        <span>Test Connection</span>
+                        <span>{selectedSupplier.isTemplateOnly ? 'Live health check unavailable' : 'Test Connection'}</span>
                       </Button>
                       <Button
                         size="sm"
                         variant="navy"
                         onClick={() => handleSyncCatalogue(selectedSupplier.id)}
-                        disabled={actionLoading === `sync-${selectedSupplier.id}`}
+                        disabled={selectedSupplier.isTemplateOnly || actionLoading === `sync-${selectedSupplier.id}`}
                       >
                         {actionLoading === `sync-${selectedSupplier.id}` ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
                           <RefreshCw className="h-3.5 w-3.5" />
                         )}
-                        <span>Sync Catalogue</span>
+                        <span>{selectedSupplier.isTemplateOnly ? 'Catalogue sync unavailable' : 'Sync Catalogue'}</span>
                       </Button>
                     </div>
                   </CardTitle>
-                  <CardDescription>
-                    API Endpoint: <code className="font-mono text-xs">{selectedSupplier.apiBaseUrl ?? 'Not set'}</code>
+                  <CardDescription className="mt-2 flex flex-col gap-1">
+                    <span><span className="font-medium">Adapter:</span> {selectedSupplier.isTemplateOnly ? 'Template only; no live calls are implemented.' : 'Live-capable.'}</span>
+                    <span><span className="font-medium">Supported services:</span> {selectedSupplier.supportedServices.length ? selectedSupplier.supportedServices.join(', ') : 'None verified'}</span>
+                    <span><span className="font-medium">API base:</span> <code className="font-mono text-xs">{selectedSupplier.apiBaseUrl ?? 'Not verified'}</code></span>
+                    <span><span className="font-medium">Documentation:</span> {selectedSupplier.docsReferenceUrl ? <a href={selectedSupplier.docsReferenceUrl} target="_blank" rel="noreferrer" className="underline">Verified provider docs</a> : 'Not verified'}</span>
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-5">
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 rounded-xl bg-slate-50 dark:bg-slate-900 p-4 border border-slate-200 dark:border-slate-800 text-xs">
-                    <div>
-                      <span className="text-slate-500 block">Connection State</span>
-                      <span className="font-semibold text-emerald-600">{selectedSupplier.connectionStatus}</span>
+  <div>
+  <span className="text-slate-500 block">Connection State</span>
+  <span className={selectedSupplier.isTemplateOnly ? 'font-semibold text-amber-700 dark:text-amber-300' : 'font-semibold text-emerald-600'}>{selectedSupplier.isTemplateOnly ? 'Not verified' : selectedSupplier.connectionStatus}</span>
                     </div>
                     <div>
                       <span className="text-slate-500 block">Circuit Breaker</span>
@@ -475,20 +486,21 @@ export function AdminSuppliersClient({
                     <FormField
                       id="api-key-input"
                       label="Upstream API Token / Secret Key"
-                      hint="Encrypted immediately at rest. Existing secret values are never displayed."
+                      hint={selectedSupplier.isTemplateOnly ? 'This adapter has no live credential flow. Do not enter supplier secrets here.' : 'Encrypted at rest. Existing secret values are never displayed.'}
                     >
                       <Input
                         id="api-key-input"
                         type="password"
                         value={apiKeyInput}
+                        disabled={selectedSupplier.isTemplateOnly}
                         onChange={(e) => setApiKeyInput(e.target.value)}
                         placeholder="Enter new API key to rotate or configure"
                       />
                     </FormField>
                     <div className="flex justify-end">
-                      <Button type="submit" disabled={saving}>
+  <Button type="submit" disabled={saving || selectedSupplier.isTemplateOnly}>
                         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                        <span>Save Secure Credentials</span>
+                        <span>{selectedSupplier.isTemplateOnly ? 'Credentials unavailable for template' : 'Save Secure Credentials'}</span>
                       </Button>
                     </div>
                   </form>
@@ -567,7 +579,12 @@ export function AdminSuppliersClient({
                       }))
                     }
                   >
-                    <option value="VERIFIED">VERIFIED (Ready for Routing)</option>
+                    <option
+                      value="VERIFIED"
+                      disabled={Boolean(suppliers.find((sup) => sup.id === mappingForm.supplierId)?.isTemplateOnly)}
+                    >
+                      VERIFIED (requires verified live supplier)
+                    </option>
                     <option value="PENDING_REVIEW">PENDING_REVIEW</option>
                     <option value="DRAFT">DRAFT</option>
                     <option value="DISABLED">DISABLED</option>
@@ -576,7 +593,7 @@ export function AdminSuppliersClient({
                 <div className="flex items-end pb-2">
                   <Button type="submit" disabled={saving}>
                     {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                    <span>Save &amp; Verify Mapping</span>
+                    <span>{suppliers.find((sup) => sup.id === mappingForm.supplierId)?.isTemplateOnly ? 'Save Draft Mapping' : 'Save Mapping'}</span>
                   </Button>
                 </div>
               </form>
@@ -626,7 +643,8 @@ export function AdminSuppliersClient({
                             {m.mappingStatus !== 'VERIFIED' && (
                               <button
                                 onClick={() => handleReviewMapping(m.id, 'APPROVE')}
-                                className="text-emerald-600 font-semibold hover:underline"
+                                disabled={Boolean(suppliers.find((sup) => sup.code === m.supplierCode)?.isTemplateOnly)}
+                                className="text-emerald-600 font-semibold hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 Approve
                               </button>

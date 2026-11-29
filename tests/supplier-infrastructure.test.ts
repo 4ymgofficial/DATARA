@@ -8,7 +8,7 @@ import { encryptCredential, decryptCredential } from '../src/services/fulfilment
 import { getSupplierAdapter } from '../src/services/fulfilment/registry';
 import { evaluateProductMatch } from '../src/services/fulfilment/mapping';
 import { selectOptimalSupplier } from '../src/services/fulfilment/router';
-import { NetworkCode } from '../src/types/domain';
+import { FulfilmentStatus, NetworkCode, ServiceCategory } from '../src/types/domain';
 
 test('AES-256-GCM credential encryption and decryption round-trip successfully', () => {
   const secretKey = 'abs_live_secret_token_1234567890abcdef';
@@ -22,17 +22,38 @@ test('AES-256-GCM credential encryption and decryption round-trip successfully',
   assert.equal(decrypted, secretKey);
 });
 
-test('Supplier adapters correctly instantiate and report meta information', () => {
+test('Supplier adapters report their narrow template capabilities', () => {
   const absAdapter = getSupplierAdapter('ABS_VENDOR', { apiKey: 'test-key-abs' });
   assert.equal(absAdapter.meta.code, 'ABS_VENDOR');
   assert.equal(absAdapter.meta.sandboxAvailable, true);
+  assert.equal(absAdapter.meta.isTemplateOnly, true);
+  assert.equal(absAdapter.meta.isLiveCapable, false);
+  assert.deepEqual(absAdapter.meta.supportedServices, [ServiceCategory.DATA]);
   assert.ok(absAdapter.meta.supportedNetworks.includes(NetworkCode.MTN));
 
   const meleAdapter = getSupplierAdapter('MELE_DATA');
   assert.equal(meleAdapter.meta.code, 'MELE_DATA');
+  assert.equal(meleAdapter.meta.isTemplateOnly, true);
+  assert.deepEqual(meleAdapter.meta.supportedServices, [ServiceCategory.DATA]);
 
   const vtuAdapter = getSupplierAdapter('VTUGATE');
   assert.equal(vtuAdapter.meta.code, 'VTUGATE');
+  assert.equal(vtuAdapter.meta.isTemplateOnly, true);
+  assert.deepEqual(vtuAdapter.meta.supportedServices, [ServiceCategory.DATA]);
+});
+
+test('Template adapters never fabricate health, balance, catalogue, or supplier status', async () => {
+  const adapters = ['ABS_VENDOR', 'MELE_DATA', 'VTUGATE'].map((code) => getSupplierAdapter(code));
+
+  for (const adapter of adapters) {
+    assert.equal((await adapter.verifyConnection()).reachable, false);
+    assert.equal(await adapter.authenticateCredentials({ apiKey: 'test-credential-not-used' }), false);
+    await assert.rejects(adapter.getAccountBalance(), /template adapter/i);
+    assert.deepEqual(await adapter.fetchRemoteCatalogue(), []);
+    const status = await adapter.queryTransactionStatus('ORD-UNCONFIRMED-12345');
+    assert.equal(status.status, FulfilmentStatus.UNKNOWN);
+    assert.equal(status.outcomeCategory, 'UNKNOWN');
+  }
 });
 
 test('Product matching evaluation scores confidence and flags warnings', () => {

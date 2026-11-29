@@ -75,6 +75,13 @@ export async function syncSupplierCatalogue(
   }
 
   const adapter = getSupplierAdapter(sup.code);
+  if (adapter.meta.isTemplateOnly || !adapter.meta.isLiveCapable) {
+    throw new ApplicationError(
+      'CONFLICT',
+      'Supplier catalogue sync is unavailable for a template-only adapter.',
+      409,
+    );
+  }
   const remoteItems = await adapter.fetchRemoteCatalogue();
   const localBundles = await db.select().from(dataBundles).where(eq(dataBundles.isArchived, false));
 
@@ -178,6 +185,22 @@ export async function reviewSupplierMapping(
 
   if (!mapping) {
     throw new ApplicationError('NOT_FOUND', 'Supplier product mapping not found.', 404);
+  }
+
+  if (action === 'APPROVE') {
+    const [supplier] = await db
+      .select({ code: suppliers.code, integrationStatus: suppliers.integrationStatus })
+      .from(suppliers)
+      .where(eq(suppliers.id, mapping.supplierId))
+      .limit(1);
+    const adapter = supplier ? getSupplierAdapter(supplier.code) : null;
+    if (!supplier || adapter?.meta.isTemplateOnly || !adapter?.meta.isLiveCapable || supplier.integrationStatus !== 'VERIFIED') {
+      throw new ApplicationError(
+        'CONFLICT',
+        'A mapping cannot be approved until its supplier has verified documentation and live capability.',
+        409,
+      );
+    }
   }
 
   const nextStatus = action === 'APPROVE' ? 'VERIFIED' : action === 'REJECT' ? 'REJECTED' : 'DISABLED';

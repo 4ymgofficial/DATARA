@@ -6,6 +6,7 @@ import { ApplicationError, toSafeErrorResponse } from '@/lib/security/errors';
 import { getDb } from '@/services/database/client';
 import { serviceProducts, serviceProviders } from '@/services/database/schema';
 import { ensureCoreServicesCatalogue } from '@/services/catalogue/services-catalogue';
+import { SERVICE_FULFILMENT_AVAILABLE } from '@/services/fulfilment/service-capabilities';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,6 +47,7 @@ export async function GET() {
       data: {
         providers,
         products,
+        fulfilmentAvailable: SERVICE_FULFILMENT_AVAILABLE,
       },
     });
   } catch (err) {
@@ -78,6 +80,10 @@ export async function PATCH(req: NextRequest) {
       const parsed = updateProviderSchema.safeParse(body);
       if (!parsed.success) throw new ApplicationError('VALIDATION_ERROR', 'Invalid provider update body', 400);
 
+      if (parsed.data.isActive === true && !SERVICE_FULFILMENT_AVAILABLE) {
+        throw new ApplicationError('CONFLICT', 'A verified service provider is required before enabling this provider.', 409);
+      }
+
       const db = getDb();
       await db
         .update(serviceProviders)
@@ -93,6 +99,10 @@ export async function PATCH(req: NextRequest) {
     } else if (body?.type === 'PRODUCT') {
       const parsed = updateProductSchema.safeParse(body);
       if (!parsed.success) throw new ApplicationError('VALIDATION_ERROR', 'Invalid product update body', 400);
+
+      if (parsed.data.isActive === true && !SERVICE_FULFILMENT_AVAILABLE) {
+        throw new ApplicationError('CONFLICT', 'A verified service provider is required before enabling this product.', 409);
+      }
 
       const db = getDb();
       await db

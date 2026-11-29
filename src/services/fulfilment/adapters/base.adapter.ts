@@ -4,17 +4,18 @@
  * Normalizes upstream Nigerian VTU / data aggregator APIs into common internal types.
  */
 
-import type { NetworkCode, FulfilmentStatus, KoboAmount } from '@/types/domain';
+import type { NetworkCode, FulfilmentStatus, KoboAmount, ServiceCategory } from '@/types/domain';
 
 export interface SupplierMetaInfo {
   readonly code: string;
   readonly name: string;
-  readonly apiBaseUrl: string;
-  readonly docsUrl: string;
+  readonly apiBaseUrl: string | null;
+  readonly docsUrl: string | null;
   readonly sandboxAvailable: boolean;
   readonly isTemplateOnly: boolean;
   readonly isLiveCapable: boolean;
   readonly supportedNetworks: readonly NetworkCode[];
+  readonly supportedServices: readonly ServiceCategory[];
 }
 
 export interface SupplierBalanceResult {

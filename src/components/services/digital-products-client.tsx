@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import {
   Gift,
@@ -19,19 +19,11 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button, buttonClassName } from '@/components/ui/button';
 import { Input, FormField } from '@/components/ui/input';
 import { formatNairaFromKobo } from '@/lib/utils/currency';
-
-interface DigitalProduct {
-  id: string;
-  sku: string;
-  name: string;
-  description: string;
-  providerCode: string;
-  providerName: string;
-  category: 'GIFT_CARDS' | 'GAMING';
-  fixedPriceKobo: number;
-  customerDiscountPercentBps: number;
-  resellerDiscountPercentBps: number;
-}
+import { useRequestIdempotencyKey, useServiceCheckoutData } from '@/lib/service-checkout-client';
+import {
+  SERVICE_FULFILMENT_AVAILABLE,
+  SERVICE_FULFILMENT_UNAVAILABLE_MESSAGE,
+} from '@/services/fulfilment/service-capabilities';
 
 export function DigitalProductsClient({
   portalRole = 'customer',
@@ -42,9 +34,13 @@ export function DigitalProductsClient({
 }) {
   const isReseller = portalRole === 'reseller';
   const [activeTab, setActiveTab] = useState<'GIFT_CARDS' | 'GAMING'>('GIFT_CARDS');
-  const [walletBalanceKobo, setWalletBalanceKobo] = useState(initialWalletBalanceKobo);
-  const [products, setProducts] = useState<DigitalProduct[]>([]);
-  const [loading, setLoading] = useState(true);
+  const {
+    products,
+    walletBalanceKobo,
+    setWalletBalanceKobo,
+    isLoading: loading,
+    errorMessage: catalogueErrorMessage,
+  } = useServiceCheckoutData(undefined, initialWalletBalanceKobo);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Selection
@@ -67,52 +63,12 @@ export function DigitalProductsClient({
     createdAt: string;
   } | null>(null);
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        setLoading(true);
-        const [catRes, userRes] = await Promise.all([
-          fetch('/api/services/catalogue'),
-          fetch('/api/customer/me'),
-        ]);
-
-        if (catRes.ok) {
-          const json = await catRes.json();
-          if (json.ok && json.data?.products) {
-            setProducts(
-              json.data.products.filter(
-                (p: any) => p.category === 'GIFT_CARDS' || p.category === 'GAMING',
-              ),
-            );
-          }
-        }
-        if (userRes.ok) {
-          const userJson = await userRes.json();
-          if (userJson.ok && userJson.data?.wallet?.balanceKobo !== undefined) {
-            setWalletBalanceKobo(userJson.data.wallet.balanceKobo);
-          }
-        }
-      } catch {
-        setErrorMessage('Failed to load digital products.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadData();
-  }, []);
-
-  const filteredProducts = products.filter((p) => p.category === activeTab);
-
-  useEffect(() => {
-    if (filteredProducts.length > 0) {
-      setSelectedProductId(filteredProducts[0].id);
-    }
-  }, [activeTab]);
-
-  const activeProduct = products.find((p) => p.id === selectedProductId);
+  const filteredProducts = products.filter((product) => product.category === activeTab);
+  const activeProduct =
+    filteredProducts.find((product) => product.id === selectedProductId) ?? filteredProducts[0];
 
   const discountBps = isReseller
-    ? activeProduct?.resellerDiscountPercentBps ?? 250
+    ? activeProduct?.resellerDiscountPercentBps ?? 0
     : activeProduct?.customerDiscountPercentBps ?? 0;
 
   const basePriceKobo = activeProduct?.fixedPriceKobo ?? 0;
@@ -121,6 +77,12 @@ export function DigitalProductsClient({
 
   const recipientIdentifier =
     activeTab === 'GIFT_CARDS' ? recipientEmail.trim() : playerId.trim();
+  const visibleErrorMessage = errorMessage ?? catalogueErrorMessage;
+  const { getKey: getDigitalIdempotencyKey, resetKey: resetDigitalIdempotencyKey } =
+    useRequestIdempotencyKey(
+      'DIGITAL',
+      `${activeTab}|${activeProduct?.id ?? ''}|${recipientIdentifier}`,
+    );
 
   const isRecipientValid =
     activeTab === 'GIFT_CARDS'
@@ -129,7 +91,7 @@ export function DigitalProductsClient({
 
   const hasSufficientBalance = walletBalanceKobo >= finalPriceKobo;
   const canProceed =
-    activeProduct && isRecipientValid && hasSufficientBalance && !submitting;
+    SERVICE_FULFILMENT_AVAILABLE && activeProduct && isRecipientValid && hasSufficientBalance && !submitting;
 
   const handlePurchase = async () => {
     if (!activeProduct || !canProceed) return;
@@ -137,7 +99,7 @@ export function DigitalProductsClient({
     setErrorMessage(null);
 
     try {
-      const idempotencyKey = `DIGITAL-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+      const idempotencyKey = getDigitalIdempotencyKey();
       const res = await fetch('/api/services/purchase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -162,6 +124,7 @@ export function DigitalProductsClient({
       if (typeof json.data.walletBalanceAfterKobo === 'number') {
         setWalletBalanceKobo(json.data.walletBalanceAfterKobo);
       }
+      resetDigitalIdempotencyKey();
 
       setReceipt({
         reference: ord.reference,
@@ -196,7 +159,7 @@ export function DigitalProductsClient({
             {isReseller ? 'Wholesale Gift Cards & Gaming' : 'Digital Gift Cards & Gaming Vouchers'}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Instant code and PIN delivery for Amazon, Apple, Steam, PlayStation, Xbox, and PUBG Mobile.
+            Browse digital products and voucher catalogue availability.
           </p>
         </div>
         <div className="flex items-center gap-3 bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
@@ -250,10 +213,16 @@ export function DigitalProductsClient({
         </button>
       </div>
 
-      {errorMessage && (
+      {!SERVICE_FULFILMENT_AVAILABLE && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          {SERVICE_FULFILMENT_UNAVAILABLE_MESSAGE}
+        </div>
+      )}
+
+      {visibleErrorMessage && (
         <div className="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 p-4 text-xs text-[#DC4545] dark:text-red-400">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>{errorMessage}</span>
+          <span>{visibleErrorMessage}</span>
         </div>
       )}
 
@@ -265,12 +234,12 @@ export function DigitalProductsClient({
               <CardTitle className="text-base">
                 {activeTab === 'GIFT_CARDS' ? 'Select Gift Card Denomination' : 'Select Game Voucher'}
               </CardTitle>
-              <CardDescription>All codes are delivered immediately upon confirmation.</CardDescription>
+              <CardDescription>Digital-product delivery stays disabled until a verified provider is connected.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 {filteredProducts.map((p) => {
-                  const isSelected = selectedProductId === p.id;
+                  const isSelected = activeProduct?.id === p.id;
                   return (
                     <button
                       key={p.id}
@@ -393,7 +362,7 @@ export function DigitalProductsClient({
 
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-                <span>Instant Digital Token Generation</span>
+                <span>Provider connection unavailable</span>
               </div>
             </CardContent>
           </Card>

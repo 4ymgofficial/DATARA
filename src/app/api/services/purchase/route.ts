@@ -11,7 +11,7 @@ const purchaseSchema = z.object({
   rawAmountKobo: z.number().int().positive().optional().nullable(),
   recipientIdentifier: z.string().min(3).max(120),
   recipientPhone: z.string().optional().nullable(),
-  serviceDetails: z.record(z.unknown()).optional().nullable(),
+  serviceDetails: z.record(z.string(), z.unknown()).optional().nullable(),
   idempotencyKey: z.string().min(8).max(128).optional(),
 });
 

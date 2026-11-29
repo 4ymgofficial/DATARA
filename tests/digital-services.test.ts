@@ -7,8 +7,7 @@
  * - Cable TV Smartcard Verification (DStv, GOtv, StarTimes)
  * - Integer Kobo Arithmetic & Discount BPS (Customer vs Reseller vs Enterprise)
  * - Service Category Ledger Mapping (AIRTIME_PURCHASE, BILL_PAYMENT, DIGITAL_PURCHASE)
- * - Simulated Prepaid STS Token Generation (20-digit standard format)
- * - Digital Gift Card & Gaming Voucher Code Generation
+ * - Fail-closed behavior when no verified service fulfilment provider is configured
  */
 
 import test from 'node:test';
@@ -19,8 +18,10 @@ import {
   verifyElectricityMeter,
   verifyTvDecoder,
 } from '@/services/verification/account-verification';
-import { ServiceCategory, ServiceProductType, AccountRole } from '@/types/domain';
-import { assertIntegerKobo, formatNairaFromKobo } from '@/lib/utils/currency';
+import { AccountRole, ServiceCategory } from '@/types/domain';
+import { assertIntegerKobo } from '@/lib/utils/currency';
+import { executeServicePurchase } from '@/services/purchase/purchase-service';
+import { SERVICE_FULFILMENT_AVAILABLE } from '@/services/fulfilment/service-capabilities';
 
 test('UNIT [VERIFICATION]: Meter number validation rules', () => {
   assert.strictEqual(validateMeterNumberFormat('01234567890'), '01234567890');
@@ -37,40 +38,22 @@ test('UNIT [VERIFICATION]: Smartcard & IUC number validation rules', () => {
   assert.throws(() => validateSmartcardNumberFormat('123'), /10 to 12 digits/);
 });
 
-test('UNIT [ELECTRICITY]: Meter verification returns realistic Nigerian account records', async () => {
-  const result = await verifyElectricityMeter({
-    providerCode: 'IKEDC',
-    meterNumber: '01234567890',
-    meterType: 'PREPAID',
-  });
-
-  assert.strictEqual(result.valid, true);
-  assert.strictEqual(result.providerCode, 'IKEDC');
-  assert.strictEqual(result.meterNumber, '01234567890');
-  assert.strictEqual(result.meterType, 'PREPAID');
-  assert.ok(result.customerName.length > 5);
-  assert.ok(result.customerAddress.includes('LAGOS'));
-  assert.strictEqual(typeof result.minimumAmountKobo, 'number');
+test('UNIT [ELECTRICITY]: Meter verification fails closed without a provider', async () => {
+  await assert.rejects(
+    verifyElectricityMeter({
+      providerCode: 'IKEDC',
+      meterNumber: '01234567890',
+      meterType: 'PREPAID',
+    }),
+    /No customer details were looked up or inferred/,
+  );
 });
 
-test('UNIT [TV]: Decoder verification returns realistic subscriber data', async () => {
-  const dstvResult = await verifyTvDecoder({
-    providerCode: 'DSTV',
-    smartcardNumber: '1029384756',
-  });
-
-  assert.strictEqual(dstvResult.valid, true);
-  assert.strictEqual(dstvResult.providerCode, 'DSTV');
-  assert.ok(dstvResult.customerName.length > 3);
-  assert.ok(dstvResult.currentBouquet.includes('DStv'));
-
-  const gotvResult = await verifyTvDecoder({
-    providerCode: 'GOTV',
-    smartcardNumber: '2039482910',
-  });
-
-  assert.strictEqual(gotvResult.valid, true);
-  assert.strictEqual(gotvResult.providerCode, 'GOTV');
+test('UNIT [TV]: Decoder verification fails closed without a provider', async () => {
+  await assert.rejects(
+    verifyTvDecoder({ providerCode: 'DSTV', smartcardNumber: '1029384756' }),
+    /No customer details were looked up or inferred/,
+  );
 });
 
 test('UNIT [PRICING]: Airtime VTU discount calculation and integer kobo safety', () => {
@@ -138,26 +121,17 @@ test('UNIT [LEDGER]: Digital service categories map to valid ledger categories',
   assert.strictEqual(getLedgerCategory(ServiceCategory.GAMING), 'DIGITAL_PURCHASE');
 });
 
-test('UNIT [FULFILMENT]: Simulated 20-digit STS token format and kWh unit formula', () => {
-  const rand4 = () => Math.floor(1000 + Math.random() * 9000).toString();
-  const token = `${rand4()}-${rand4()}-${rand4()}-${rand4()}-${rand4()}`;
+test('UNIT [FULFILMENT]: Service purchasing is disabled until a verified provider is configured', async () => {
+  assert.equal(SERVICE_FULFILMENT_AVAILABLE, false);
 
-  // STS standard: 5 groups of 4 digits = 20 numeric characters with dashes
-  assert.match(token, /^\d{4}-\d{4}-\d{4}-\d{4}-\d{4}$/);
-  assert.strictEqual(token.replace(/-/g, '').length, 20);
-
-  // kWh estimation: ₦5,000 at ~₦72.50 / kWh
-  const faceValueKobo = 500_000;
-  const kwhUnits = (faceValueKobo / 7250).toFixed(1);
-  assert.strictEqual(kwhUnits, '69.0');
-});
-
-test('UNIT [FULFILMENT]: Digital Gift Card and Gaming voucher code format', () => {
-  const providerCode = 'AMAZON';
-  const code = `${providerCode.slice(0, 4)}-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-
-  assert.match(code, /^AMAZ-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
-
-  const gameCode = `GAME-PUBG-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-  assert.match(gameCode, /^GAME-PUBG-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  await assert.rejects(
+    executeServicePurchase({
+      buyerUserId: 'test-user',
+      buyerRole: AccountRole.CUSTOMER,
+      serviceProductId: 'test-product',
+      recipientIdentifier: '08012345678',
+      idempotencyKey: 'test-service-purchase',
+    }),
+    /no verified live fulfilment provider is configured/i,
+  );
 });
