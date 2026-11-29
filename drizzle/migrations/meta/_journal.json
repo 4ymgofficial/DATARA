@@ -43,6 +43,27 @@
       "when": 1795750000000,
       "tag": "0005_phase_07_digital_services_ecosystem",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795760000000,
+      "tag": "0006_phase_08_support_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795982600000,
+      "tag": "0007_phase_08_business_reseller_referrals",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795982800000,
+      "tag": "0008_phase_08_support_evidence",
+      "breakpoints": true
     }
   ]
 }

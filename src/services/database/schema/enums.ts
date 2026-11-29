@@ -99,6 +99,8 @@ export const commissionStatusEnum = pgEnum('commission_status', [
 export const ticketStatusEnum = pgEnum('ticket_status', [
   'OPEN',
   'IN_PROGRESS',
+  'WAITING_FOR_CUSTOMER',
+  'ESCALATED',
   'RESOLVED',
   'CLOSED',
 ]);

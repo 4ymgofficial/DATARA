@@ -87,6 +87,27 @@ export const dataPurchaseDraftSchema = z.object({
   idempotencyKey: idempotencyKeySchema,
 });
 
+export const supportTicketCreateSchema = z.object({
+  subject: z.string().trim().min(5).max(180),
+  message: z.string().trim().min(10).max(4000),
+  category: z.enum(['PURCHASE', 'PAYMENT', 'ACCOUNT', 'RESELLER', 'OTHER']).default('OTHER'),
+  orderId: z.string().uuid().optional(),
+});
+
+export const supportReplySchema = z.object({
+  message: z.string().trim().min(1).max(4000),
+});
+
+export const adminSupportUpdateSchema = z.object({
+  status: z.enum(['OPEN', 'IN_PROGRESS', 'WAITING_FOR_CUSTOMER', 'ESCALATED', 'RESOLVED', 'CLOSED']).optional(),
+  priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']).optional(),
+  assignToMe: z.boolean().optional(),
+  reply: z.string().trim().min(1).max(4000).optional(),
+  internalNote: z.string().trim().min(1).max(4000).optional(),
+}).refine((value) => value.status !== undefined || value.priority !== undefined || value.assignToMe !== undefined || value.reply !== undefined || value.internalNote !== undefined, {
+  message: 'Provide a status change or internal note',
+});
+
 export const contactInquirySchema = z.object({
   fullName: z.string().trim().min(2, 'Enter your full name').max(120),
   email: z.string().trim().email('Enter a valid email address'),

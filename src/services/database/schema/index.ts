@@ -9,6 +9,7 @@ export * from './catalogue';
 export * from './commerce';
 export * from './operations';
 export * from './suppliers';
+export * from './phase-08';
 
 import {
   authAccounts,

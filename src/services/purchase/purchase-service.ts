@@ -21,6 +21,9 @@ import {
   networks,
   notifications,
   orders,
+  referralCampaigns,
+  referrals,
+  referralRewards,
   resellerProfiles,
   routingPolicies,
   suppliers,
@@ -814,6 +817,49 @@ export async function executeDataPurchase(input: ExecutePurchaseInput) {
           title: `Data Purchase Successful (${order.reference})`,
           body: `${bundleRecord.name} (${order.networkCode}) to ${normalizedPhone} completed (${isTestOrder ? 'Sandbox/Test Mode' : 'Live'}). Paid ${formatNairaFromKobo(finalPriceKobo)}. Ref: ${externalReference ?? order.reference}.`,
         });
+
+        if (!isTestOrder) {
+          const [referral] = await tx.select().from(referrals).where(and(eq(referrals.referredUserId, input.buyerUserId), eq(referrals.status, 'REGISTERED'))).for('update').limit(1);
+          if (referral) {
+            const [campaign] = referral.campaignId
+              ? await tx.select().from(referralCampaigns).where(eq(referralCampaigns.id, referral.campaignId)).limit(1)
+              : [];
+            const campaignIsActive = campaign?.status === 'ACTIVE'
+              && (!campaign.startsAt || campaign.startsAt <= now)
+              && (!campaign.endsAt || campaign.endsAt > now)
+              && campaign.rewardAmountKobo > 0
+              && finalPriceKobo >= campaign.qualifyingSpendKobo;
+            if (campaign && campaignIsActive) {
+              const [reward] = await tx.insert(referralRewards).values({
+                referralId: referral.id,
+                recipientUserId: referral.referrerUserId,
+                rewardType: 'WALLET_CREDIT',
+                amountKobo: campaign.rewardAmountKobo,
+                status: 'PENDING',
+              }).onConflictDoNothing().returning({ id: referralRewards.id });
+              if (reward) {
+                const rewardWallet = await ensureCustomerWalletAccount(tx, referral.referrerUserId);
+                const platformAccount = await ensureSystemWalletAccount(tx, WalletAccountType.PLATFORM_REVENUE);
+                const { transaction: rewardTransaction } = await postDoubleEntryTransaction(tx, {
+                  idempotencyKey: `REFERRAL_REWARD:${referral.id}`,
+                  category: 'ADJUSTMENT',
+                  description: `Eligible referral reward for order ${order.reference}`,
+                  initiatedByUserId: input.buyerUserId,
+                  reason: `Campaign ${campaign.id}; qualifying confirmed order ${order.reference}`,
+                  isTest: false,
+                  postings: [
+                    { walletAccountId: platformAccount.id, direction: LedgerDirection.DEBIT, amountKobo: campaign.rewardAmountKobo },
+                    { walletAccountId: rewardWallet.id, direction: LedgerDirection.CREDIT, amountKobo: campaign.rewardAmountKobo },
+                  ],
+                });
+                await tx.update(referralRewards).set({ status: 'CREDITED', ledgerTransactionId: rewardTransaction.id }).where(eq(referralRewards.id, reward.id));
+                await tx.update(referrals).set({ status: 'QUALIFIED', qualifyingOrderId: order.id, qualifiedAt: now }).where(eq(referrals.id, referral.id));
+                await tx.insert(notifications).values({ userId: referral.referrerUserId, channel: 'IN_APP', title: 'Referral reward credited', body: `${formatNairaFromKobo(campaign.rewardAmountKobo)} was credited after a verified qualifying purchase.` });
+                await tx.insert(auditEvents).values({ actorUserId: null, actorRole: 'SYSTEM', action: 'REFERRAL_REWARD_CREDITED', resourceType: 'ReferralReward', resourceId: reward.id, metadata: { referralId: referral.id, campaignId: campaign.id, amountKobo: campaign.rewardAmountKobo, qualifyingOrderId: order.id } });
+              }
+            }
+          }
+        }
 
         return [upd];
       });
