@@ -43,10 +43,13 @@ export const supportTickets = pgTable(
     orderId: uuid('order_id').references(() => orders.id, { onDelete: 'set null' }),
     subject: varchar('subject', { length: 180 }).notNull(),
     message: text('message').notNull(),
+    category: varchar('category', { length: 40 }).notNull().default('OTHER'),
+    priority: varchar('priority', { length: 16 }).notNull().default('NORMAL'),
     status: ticketStatusEnum('status').notNull().default('OPEN'),
     assignedAdminUserId: uuid('assigned_admin_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -54,6 +57,19 @@ export const supportTickets = pgTable(
     index('support_tickets_user_idx').on(table.userId),
     index('support_tickets_status_idx').on(table.status),
   ],
+);
+
+export const supportTicketMessages = pgTable(
+  'support_ticket_messages',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    ticketId: uuid('ticket_id').notNull().references(() => supportTickets.id, { onDelete: 'cascade' }),
+    authorUserId: uuid('author_user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    message: text('message').notNull(),
+    isInternal: boolean('is_internal').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('support_ticket_messages_ticket_idx').on(table.ticketId, table.createdAt)],
 );
 
 export const auditEvents = pgTable(

@@ -88,6 +88,7 @@ export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Orders', href: '/admin/orders', icon: 'shopping-bag', description: 'End-to-end order and fulfilment queue' },
   { label: 'Suppliers', href: '/admin/suppliers', icon: 'server', description: 'Upstream aggregator adapters and mappings' },
   { label: 'Payments', href: '/admin/payments', icon: 'credit-card', description: 'Paystack settlements and webhook logs' },
+  { label: 'Support Inbox', href: '/admin/support', icon: 'life-buoy', description: 'Customer requests and escalations' },
   { label: 'Notifications', href: '/admin/notifications', icon: 'bell', description: 'Account and platform activity alerts' },
   { label: 'Reports', href: '/admin/reports', icon: 'file-text', description: 'Reconciliation and ledger audit exports' },
   { label: 'Settings', href: '/admin/settings', icon: 'settings', description: 'Platform configuration and access control' },

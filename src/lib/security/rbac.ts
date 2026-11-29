@@ -22,6 +22,7 @@ export type Permission =
   | 'admin:manage_pricing'
   | 'admin:manage_suppliers'
   | 'admin:manage_payments'
+  | 'admin:manage_support'
   | 'admin:reconcile_ledger'
   | 'admin:read_audit_logs';
 
@@ -50,6 +51,7 @@ const ROLE_PERMISSIONS: Record<AccountRole, readonly Permission[]> = {
     'admin:manage_pricing',
     'admin:manage_suppliers',
     'admin:manage_payments',
+    'admin:manage_support',
     'admin:reconcile_ledger',
     'admin:read_audit_logs',
   ],
