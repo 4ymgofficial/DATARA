@@ -34,6 +34,13 @@ import { GET as getCustomerMe } from '../src/app/api/customer/me/route';
 import { GET as getResellerCustomers } from '../src/app/api/reseller/customers/route';
 import { GET as getAdminResellers } from '../src/app/api/admin/resellers/route';
 import { POST as postAuthCatchAll } from '../src/app/api/auth/[...all]/route';
+import {
+  getAuth,
+  getAuthConfigDiagnostics,
+  isHttpsDeployment,
+  resolveAuthBaseUrl,
+  resolveTrustedOrigins,
+} from '../src/lib/auth/auth';
 import { AccountRole, AccountStatus } from '../src/types/domain';
 
 test('Registration validation enforces strong password policy and terms acceptance', () => {
@@ -241,6 +248,87 @@ test('Protected API routes and Better Auth handler fail closed when database is 
   } finally {
     if (prevDbUrl !== undefined) {
       process.env.DATABASE_URL = prevDbUrl;
+    }
+  }
+});
+
+test('Production auth fails closed with 503 when BETTER_AUTH_SECRET is missing or too short', async () => {
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevDbUrl = process.env.DATABASE_URL;
+  const prevSecret = process.env.BETTER_AUTH_SECRET;
+  const mutableEnv = process.env as Record<string, string | undefined>;
+
+  mutableEnv.NODE_ENV = 'production';
+  mutableEnv.DATABASE_URL = 'postgresql://user:pass@localhost:5432/datara';
+  mutableEnv.BETTER_AUTH_SECRET = 'too-short';
+
+  try {
+    const diagnostics = getAuthConfigDiagnostics();
+    assert.equal(diagnostics.authSecretConfigured, false);
+    assert.equal(diagnostics.authReady, false);
+
+    assert.throws(() => getAuth(), /BETTER_AUTH_SECRET/);
+
+    const authReq = new NextRequest('https://datara.vercel.app/api/auth/sign-in/email', {
+      method: 'POST',
+    });
+    const authRes = await postAuthCatchAll(authReq);
+    assert.equal(authRes.status, 503);
+    const body = await authRes.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.error.code, 'AUTH_SECRET_NOT_CONFIGURED');
+
+    mutableEnv.BETTER_AUTH_SECRET = 'a'.repeat(32);
+    const validDiag = getAuthConfigDiagnostics();
+    assert.equal(validDiag.authSecretConfigured, true);
+    assert.equal(validDiag.authReady, true);
+  } finally {
+    if (prevNodeEnv !== undefined) mutableEnv.NODE_ENV = prevNodeEnv;
+    else delete mutableEnv.NODE_ENV;
+    if (prevDbUrl !== undefined) mutableEnv.DATABASE_URL = prevDbUrl;
+    else delete mutableEnv.DATABASE_URL;
+    if (prevSecret !== undefined) mutableEnv.BETTER_AUTH_SECRET = prevSecret;
+    else delete mutableEnv.BETTER_AUTH_SECRET;
+  }
+});
+
+test('Vercel production URLs, trusted origins, and HTTPS cookie flags resolve safely', () => {
+  const keys = [
+    'BETTER_AUTH_URL',
+    'NEXT_PUBLIC_APP_URL',
+    'APP_URL',
+    'VERCEL_PROJECT_PRODUCTION_URL',
+    'VERCEL_URL',
+    'VERCEL',
+    'VERCEL_ENV',
+    'BETTER_AUTH_TRUSTED_ORIGINS',
+  ] as const;
+  const saved: Record<string, string | undefined> = {};
+  for (const k of keys) saved[k] = process.env[k];
+
+  try {
+    for (const k of keys) delete process.env[k];
+    assert.equal(resolveAuthBaseUrl(), 'http://localhost:3000');
+    assert.equal(isHttpsDeployment('http://localhost:3000'), false);
+
+    process.env.VERCEL = '1';
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = 'datara-prod.vercel.app';
+    process.env.VERCEL_URL = 'datara-preview.vercel.app';
+    process.env.BETTER_AUTH_TRUSTED_ORIGINS = 'https://app.datara.ng';
+
+    assert.equal(resolveAuthBaseUrl(), 'https://datara-prod.vercel.app');
+    assert.equal(isHttpsDeployment(), true);
+
+    const origins = resolveTrustedOrigins();
+    assert.ok(origins.includes('https://*.vercel.app'));
+    assert.ok(origins.includes('https://datara-prod.vercel.app'));
+    assert.ok(origins.includes('https://datara-preview.vercel.app'));
+    assert.ok(origins.includes('https://app.datara.ng'));
+    assert.ok(origins.includes('http://localhost:3000'));
+  } finally {
+    for (const k of keys) {
+      if (saved[k] !== undefined) process.env[k] = saved[k];
+      else delete process.env[k];
     }
   }
 });

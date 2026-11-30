@@ -30,14 +30,34 @@ function LoginFormContent() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [dbConfigured, setDbConfigured] = useState<boolean | null>(null);
+  const [authUnavailableReason, setAuthUnavailableReason] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     fetch('/api/auth/capabilities', { cache: 'no-store' })
       .then((res) => res.json())
       .then((payload) => {
-        if (active && typeof payload?.data?.databaseConfigured === 'boolean') {
-          setDbConfigured(payload.data.databaseConfigured);
+        if (!active || !payload?.data) return;
+        const data = payload.data as {
+          databaseConfigured?: boolean;
+          databaseReachable?: boolean;
+          authSecretConfigured?: boolean;
+          authReady?: boolean;
+          environment?: string;
+        };
+        if (typeof data.databaseConfigured === 'boolean') {
+          setDbConfigured(data.databaseConfigured);
+        }
+        if (data.databaseConfigured === false) {
+          setAuthUnavailableReason('Authentication is unavailable until PostgreSQL DATABASE_URL is configured.');
+        } else if (data.environment === 'production' && data.authSecretConfigured === false) {
+          setAuthUnavailableReason(
+            'Sign-in is temporarily unavailable because production BETTER_AUTH_SECRET is not configured on the server.',
+          );
+        } else if (data.authReady === false && data.databaseReachable === false) {
+          setAuthUnavailableReason('Authentication database is currently unreachable. Please try again shortly.');
+        } else {
+          setAuthUnavailableReason(null);
         }
       })
       .catch(() => {
@@ -76,9 +96,16 @@ function LoginFormContent() {
 
       if (result.error) {
         if (result.error.status === 503) {
-          setFormError('Authentication is unavailable until PostgreSQL DATABASE_URL is configured.');
+          setFormError(
+            result.error.message ||
+              'Authentication service is temporarily unavailable due to incomplete server configuration.',
+          );
         } else if (result.error.status === 429) {
           setFormError('Too many sign-in attempts. Please wait a minute and try again.');
+        } else if (result.error.status === 403) {
+          setFormError(
+            'Sign-in request origin was rejected. Ensure BETTER_AUTH_URL and APP_URL match your deployment HTTPS domain.',
+          );
         } else {
           setFormError('Invalid email or password.');
         }
@@ -182,6 +209,15 @@ function LoginFormContent() {
             </Link>
           </div>
 
+          {authUnavailableReason ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs font-medium text-amber-950 dark:text-amber-200"
+            >
+              {authUnavailableReason}
+            </p>
+          ) : null}
+
           {formError ? (
             <p
               role="alert"
@@ -195,7 +231,7 @@ function LoginFormContent() {
             type="submit"
             variant="primary"
             fullWidth
-            disabled={isSubmitting || dbConfigured === false}
+            disabled={isSubmitting || dbConfigured === false || Boolean(authUnavailableReason)}
           >
             {isSubmitting ? (
               <>

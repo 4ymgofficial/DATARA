@@ -74,7 +74,9 @@ export async function syncSupplierCatalogue(
     throw new ApplicationError('NOT_FOUND', 'Supplier not found.', 404);
   }
 
-  const adapter = getSupplierAdapter(sup.code);
+  const adapter = getSupplierAdapter(
+    sup.adapterKey === 'TEMPLATE' ? 'TEMPLATE' : sup.adapterKey || sup.code,
+  );
   if (adapter.meta.isTemplateOnly || !adapter.meta.isLiveCapable) {
     throw new ApplicationError(
       'CONFLICT',
@@ -189,11 +191,19 @@ export async function reviewSupplierMapping(
 
   if (action === 'APPROVE') {
     const [supplier] = await db
-      .select({ code: suppliers.code, integrationStatus: suppliers.integrationStatus })
+      .select({
+        code: suppliers.code,
+        adapterKey: suppliers.adapterKey,
+        integrationStatus: suppliers.integrationStatus,
+      })
       .from(suppliers)
       .where(eq(suppliers.id, mapping.supplierId))
       .limit(1);
-    const adapter = supplier ? getSupplierAdapter(supplier.code) : null;
+    const adapter = supplier
+      ? getSupplierAdapter(
+          supplier.adapterKey === 'TEMPLATE' ? 'TEMPLATE' : supplier.adapterKey || supplier.code,
+        )
+      : null;
     if (!supplier || adapter?.meta.isTemplateOnly || !adapter?.meta.isLiveCapable || supplier.integrationStatus !== 'VERIFIED') {
       throw new ApplicationError(
         'CONFLICT',

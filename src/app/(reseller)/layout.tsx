@@ -33,8 +33,8 @@ export default async function ResellerLayout({ children }: { children: ReactNode
               until an authorized platform administrator approves your reseller profile.
             </CardDescription>
           </CardHeader>
-          <CardContent className="text-sm text-slate-600">
-            Status: <span className="font-mono font-medium text-[#101D3A]">{ctx.resellerApprovalStatus}</span>
+          <CardContent className="text-sm text-slate-600 dark:text-slate-300">
+            Status: <span className="font-mono font-semibold text-[#101D3A] dark:text-white">{ctx.resellerApprovalStatus}</span>
           </CardContent>
         </Card>
       </DashboardShell>

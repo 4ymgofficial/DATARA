@@ -54,6 +54,13 @@ test('Template adapters never fabricate health, balance, catalogue, or supplier 
     assert.equal(status.status, FulfilmentStatus.UNKNOWN);
     assert.equal(status.outcomeCategory, 'UNKNOWN');
   }
+
+  for (const legacyCode of ['TEMPLATE', 'AGGREGATOR_PRIMARY', 'AGGREGATOR_FAILOVER']) {
+    const legacyAdapter = getSupplierAdapter(legacyCode);
+    assert.equal(legacyAdapter.meta.isTemplateOnly, true);
+    assert.equal(legacyAdapter.meta.isLiveCapable, false);
+    assert.equal((await legacyAdapter.verifyConnection()).reachable, false);
+  }
 });
 
 test('Product matching evaluation scores confidence and flags warnings', () => {

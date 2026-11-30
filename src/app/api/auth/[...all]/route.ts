@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { toNextJsHandler } from 'better-auth/next-js';
-import { getAuth } from '@/lib/auth/auth';
+import {
+  AuthConfigurationError,
+  getAuth,
+  isAuthSecretConfigured,
+} from '@/lib/auth/auth';
 import { isDatabaseConfigured } from '@/services/database/client';
 import { checkSlidingWindowRateLimit } from '@/lib/security/rate-limit';
 
@@ -12,30 +16,68 @@ function extractClientIp(req: NextRequest): string {
   return req.headers.get('x-real-ip') ?? 'unknown';
 }
 
-function dbUnavailableResponse() {
+function authUnavailableResponse(
+  code: 'DATABASE_NOT_CONFIGURED' | 'AUTH_SECRET_NOT_CONFIGURED',
+  message: string,
+) {
   return NextResponse.json(
     {
       ok: false,
       error: {
-        code: 'DATABASE_NOT_CONFIGURED',
-        message: 'PostgreSQL DATABASE_URL is not configured yet.',
+        code,
+        message,
       },
     },
     { status: 503 },
   );
 }
 
-export async function GET(req: NextRequest) {
+function preflightAuthConfigError(): NextResponse | null {
   if (!isDatabaseConfigured()) {
-    return dbUnavailableResponse();
+    return authUnavailableResponse(
+      'DATABASE_NOT_CONFIGURED',
+      'PostgreSQL DATABASE_URL is not configured yet.',
+    );
   }
-  const { GET: authGet } = toNextJsHandler(getAuth());
-  return authGet(req);
+  if (process.env.NODE_ENV === 'production' && !isAuthSecretConfigured()) {
+    return authUnavailableResponse(
+      'AUTH_SECRET_NOT_CONFIGURED',
+      'Server authentication secret (BETTER_AUTH_SECRET >= 32 characters) is not configured in the production environment.',
+    );
+  }
+  return null;
+}
+
+export async function GET(req: NextRequest) {
+  const configError = preflightAuthConfigError();
+  if (configError) {
+    return configError;
+  }
+
+  try {
+    const { GET: authGet } = toNextJsHandler(getAuth());
+    return await authGet(req);
+  } catch (error) {
+    if (error instanceof AuthConfigurationError) {
+      return authUnavailableResponse(error.code, error.message);
+    }
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: 'AUTH_SERVICE_ERROR',
+          message: 'Authentication service is temporarily unavailable.',
+        },
+      },
+      { status: 500 },
+    );
+  }
 }
 
 export async function POST(req: NextRequest) {
-  if (!isDatabaseConfigured()) {
-    return dbUnavailableResponse();
+  const configError = preflightAuthConfigError();
+  if (configError) {
+    return configError;
   }
 
   const clientIp = extractClientIp(req);
@@ -61,6 +103,22 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { POST: authPost } = toNextJsHandler(getAuth());
-  return authPost(req);
+  try {
+    const { POST: authPost } = toNextJsHandler(getAuth());
+    return await authPost(req);
+  } catch (error) {
+    if (error instanceof AuthConfigurationError) {
+      return authUnavailableResponse(error.code, error.message);
+    }
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: 'AUTH_SERVICE_ERROR',
+          message: 'Authentication service is temporarily unavailable.',
+        },
+      },
+      { status: 500 },
+    );
+  }
 }

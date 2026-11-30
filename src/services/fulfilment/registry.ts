@@ -13,6 +13,7 @@ import type { StandardisedSupplierAdapter } from './adapters/base.adapter';
 import { AbsVendorAdapter } from './adapters/abs-vendor.adapter';
 import { MeleDataAdapter } from './adapters/mele-data.adapter';
 import { VtuGateAdapter } from './adapters/vtugate.adapter';
+import { TemplateSupplierAdapter } from './adapters/template.adapter';
 import { recordAuditEvent } from '@/lib/security/audit';
 import type { AuthenticatedContext } from '@/lib/security/auth-guards';
 import { ApplicationError } from '@/lib/security/errors';
@@ -22,13 +23,18 @@ export function getSupplierAdapter(
   code: string,
   _credentials?: Record<string, string>,
 ): StandardisedSupplierAdapter {
-  switch (code.toUpperCase()) {
+  const normalized = code.trim().toUpperCase();
+  switch (normalized) {
     case 'ABS_VENDOR':
       return new AbsVendorAdapter();
     case 'MELE_DATA':
       return new MeleDataAdapter();
     case 'VTUGATE':
       return new VtuGateAdapter();
+    case 'TEMPLATE':
+    case 'AGGREGATOR_PRIMARY':
+    case 'AGGREGATOR_FAILOVER':
+      return new TemplateSupplierAdapter(normalized);
     default:
       throw new ApplicationError('VALIDATION_ERROR', `No supplier adapter is registered for ${code}.`, 400);
   }
@@ -286,7 +292,8 @@ export async function runSupplierHealthCheck(supplierId: string): Promise<{
     throw new ApplicationError('NOT_FOUND', 'Supplier not found.', 404);
   }
 
-  const adapter = getSupplierAdapter(sup.code);
+  const adapterLookupKey = sup.adapterKey === 'TEMPLATE' ? 'TEMPLATE' : sup.adapterKey || sup.code;
+  const adapter = getSupplierAdapter(adapterLookupKey);
   const checkResult = await adapter.verifyConnection();
 
   let balanceKobo: number | null = null;

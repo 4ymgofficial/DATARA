@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, PhoneCall, Smartphone } from 'lucide-react';
+import { ArrowRight, Gift, PhoneCall, Smartphone, Zap } from 'lucide-react';
 import { brandConfig } from '@/config/brand';
 import { SUPPORTED_NETWORKS } from '@/config/app';
 import { Card, CardContent } from '@/components/ui/card';
@@ -7,6 +7,7 @@ import { StatusIndicator } from '@/components/ui/status-badge';
 import { buttonClassName } from '@/components/ui/button';
 import { PublicBundlePreview } from '@/components/shared/public-bundle-preview';
 import { NetworkLogo } from '@/components/ui/network-logo';
+import { PageHeader } from '@/components/ui/page-header';
 
 export const metadata = {
   title: 'Services & Catalogue',
@@ -15,26 +16,27 @@ export const metadata = {
 export default function ServicesPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-12 px-4 py-12 sm:px-6 lg:px-8">
-      <div className="max-w-3xl space-y-3">
-        <p className="text-xs font-semibold text-[#287BFF]">{brandConfig.name} Services</p>
-        <h1 className="font-display text-3xl font-bold tracking-tight text-[#101D3A] dark:text-white sm:text-4xl text-balance">
-          Nigerian Mobile Data &amp; Digital Connectivity
-        </h1>
-        <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:text-base">
-          {brandConfig.name} delivers retail bundles and wholesale data allocation across all four
-          major Nigerian mobile networks with integer-kobo settlement and server-authoritative pricing.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow={`${brandConfig.name} Digital Services`}
+        title="Nigerian Mobile Data & Multi-Service Utility Platform"
+        description={`${brandConfig.name} brings mobile data, airtime VTU, electricity tokens, Cable TV renewals, and digital vouchers together under one Naira wallet with integer-kobo precision.`}
+        actions={
+          <Link href="/register" className={buttonClassName({ variant: 'primary', size: 'md' })}>
+            <span>Get Started</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        }
+      />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {SUPPORTED_NETWORKS.map((network) => (
-          <Card key={network.code} className="hover:border-[#287BFF]/40 transition-all">
+          <Card key={network.code} className="hover:border-[#287BFF]/45 transition-all">
             <CardContent className="space-y-3 p-5">
               <div className="flex items-center justify-between gap-2">
                 <NetworkLogo network={network.code} size="md" variant="icon" />
                 <StatusIndicator tone="success" label="Active" />
               </div>
-              <h2 className="font-display text-base font-bold text-[#101D3A] dark:text-white">
+              <h2 className="font-display text-base font-semibold text-[#101D3A] dark:text-white">
                 {network.displayName}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -54,34 +56,92 @@ export default function ServicesPage() {
         ))}
       </div>
 
-      <section id="airtime" className="scroll-mt-20 grid gap-5 md:grid-cols-2">
+      <section id="airtime" className="scroll-mt-20 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
-          <CardContent className="space-y-3 p-6">
+          <CardContent className="space-y-3 p-5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F0FF] dark:bg-[#172F62] text-[#287BFF]">
               <Smartphone className="h-5 w-5" aria-hidden="true" />
             </div>
-            <h2 className="font-display text-lg font-bold text-[#101D3A] dark:text-white">
+            <h2 className="font-display text-base font-semibold text-[#101D3A] dark:text-white">
               Mobile Data Bundles
             </h2>
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              Browse SME, Corporate Gifting, Gifting, and Direct Data plans with server-calculated
-              retail and reseller tier pricing in Naira (₦).
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              SME, Corporate Gifting, Gifting, and Direct Data plans with server-calculated retail
+              and reseller tier pricing in Naira.
             </p>
+            <Link
+              href="/dashboard/buy-data"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#287BFF] hover:underline"
+            >
+              <span>Buy Data</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="space-y-3 p-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
+          <CardContent className="space-y-3 p-5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F0FF] dark:bg-[#172F62] text-[#287BFF]">
               <PhoneCall className="h-5 w-5" aria-hidden="true" />
             </div>
-            <h2 className="font-display text-lg font-bold text-[#101D3A] dark:text-white">
-              Direct Airtime Top-Up (Supplier Phase)
+            <h2 className="font-display text-base font-semibold text-[#101D3A] dark:text-white">
+              Direct Airtime VTU
             </h2>
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              Direct airtime VTU routing for MTN, Airtel, Glo, and 9mobile activates once upstream
-              telecom supplier adapters go live in the fulfilment phase.
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Instant airtime top-ups across MTN, Airtel, Glo, and 9mobile funded directly from your
+              DATARA Naira wallet.
             </p>
+            <Link
+              href="/dashboard/airtime"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#287BFF] hover:underline"
+            >
+              <span>Buy Airtime</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="space-y-3 p-5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F0FF] dark:bg-[#172F62] text-[#287BFF]">
+              <Zap className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h2 className="font-display text-base font-semibold text-[#101D3A] dark:text-white">
+              Electricity &amp; Cable TV
+            </h2>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Meter verification, prepaid electricity tokens, and DStv, GOtv, and StarTimes bouquet
+              renewals in one flow.
+            </p>
+            <Link
+              href="/dashboard/bills"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#287BFF] hover:underline"
+            >
+              <span>Pay Bills</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="space-y-3 p-5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F0FF] dark:bg-[#172F62] text-[#287BFF]">
+              <Gift className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h2 className="font-display text-base font-semibold text-[#101D3A] dark:text-white">
+              Gift Cards &amp; Gaming
+            </h2>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Verified digital store vouchers and gaming top-ups with instant ledger-backed order
+              tracking.
+            </p>
+            <Link
+              href="/dashboard/digital-products"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#287BFF] hover:underline"
+            >
+              <span>Browse Vouchers</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
           </CardContent>
         </Card>
       </section>

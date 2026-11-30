@@ -1,8 +1,8 @@
 /*
  * Centralized Design Token System
- * DATARA — Nigerian Digital Connectivity & Data Services Platform
+ * DATARA — Nigerian Digital Connectivity & Financial Services Platform
  *
- * Palette:
+ * Core Brand Identity:
  *   Midnight Navy: #101D3A
  *   Royal Navy:    #172F62
  *   Electric Blue: #287BFF
@@ -44,12 +44,20 @@
   --color-ink-secondary: #475569;
   --color-ink-muted: #64748b;
 
+  /* Semantic Component Bridges */
+  --token-background: #ffffff;
+  --token-muted: #f1f5f9;
+  --token-muted-foreground: #64748b;
+  --token-input: #cbd5e1;
+  --token-primary: #287bff;
+  --token-destructive: #dc4545;
+
   /* Radii & Shadows */
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
   --shadow-card: 0 1px 2px 0 rgba(16, 29, 58, 0.04);
-  --shadow-elevated: 0 8px 24px -4px rgba(16, 29, 58, 0.08);
+  --shadow-elevated: 0 12px 28px -6px rgba(16, 29, 58, 0.1);
 }
 
 .dark {
@@ -65,6 +73,14 @@
   --color-ink-secondary: #cbd5e1;
   --color-ink-muted: #94a3b8;
 
+  /* Semantic Component Bridges */
+  --token-background: #0f1b38;
+  --token-muted: #172852;
+  --token-muted-foreground: #94a3b8;
+  --token-input: #274077;
+  --token-primary: #4893ff;
+  --token-destructive: #f87171;
+
   /* Semantic Overrides in Dark Mode */
   --color-success-surface: rgba(22, 163, 106, 0.15);
   --color-success-border: rgba(22, 163, 106, 0.35);
@@ -74,5 +90,5 @@
   --color-warning-border: rgba(217, 119, 6, 0.35);
 
   --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.4);
-  --shadow-elevated: 0 12px 32px -4px rgba(0, 0, 0, 0.6);
+  --shadow-elevated: 0 16px 36px -6px rgba(0, 0, 0, 0.55);
 }

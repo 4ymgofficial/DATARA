@@ -23,7 +23,7 @@ export default function AboutPage() {
         </p>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div id="security" className="scroll-mt-20 grid gap-6 md:grid-cols-2">
         <Card>
           <CardContent className="space-y-3 p-6">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F0FF] dark:bg-[#172F62]/60 text-[#287BFF]">

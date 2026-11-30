@@ -1755,7 +1755,9 @@ export async function upsertAdminSupplierMapping(
     throw new ApplicationError('NOT_FOUND', 'Supplier integration slot not found.', 404);
   }
 
-  const adapter = getSupplierAdapter(supplier.code);
+  const adapter = getSupplierAdapter(
+    supplier.adapterKey === 'TEMPLATE' ? 'TEMPLATE' : supplier.adapterKey || supplier.code,
+  );
   if (
     (input.mappingStatus === 'VERIFIED' || input.isActive) &&
     (adapter.meta.isTemplateOnly || !adapter.meta.isLiveCapable || supplier.integrationStatus !== 'VERIFIED')

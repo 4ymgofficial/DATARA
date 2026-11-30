@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, X } from 'lucide-react';
+import { ArrowRight, Menu, X } from 'lucide-react';
 import { PUBLIC_NAV_LINKS } from '@/config/navigation';
 import { resolveHomeRouteForRole } from '@/lib/security/rbac';
 import { AccountRole } from '@/types/domain';
@@ -25,12 +25,12 @@ export function PublicHeader({
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const portalHref = sessionSummary ? resolveHomeRouteForRole(sessionSummary.role) : '/login';
-  const portalLabel = sessionSummary ? 'Open Portal' : 'Sign In';
+  const primaryHref = sessionSummary ? resolveHomeRouteForRole(sessionSummary.role) : '/register';
+  const primaryLabel = sessionSummary ? 'Open Portal' : 'Get Started';
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#101D3A]/95 backdrop-blur-md transition-colors duration-150">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-[#0B142C]/90 backdrop-blur-md transition-colors duration-150">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
         <BrandWordmark href="/" tone="auto" />
 
         <nav aria-label="Primary" className="hidden md:flex items-center gap-7">
@@ -43,7 +43,7 @@ export function PublicHeader({
                 className={cn(
                   'text-sm font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#287BFF] rounded-xs',
                   active
-                    ? 'text-[#287BFF] underline underline-offset-8'
+                    ? 'text-[#287BFF] dark:text-[#60A5FA]'
                     : 'text-slate-600 dark:text-slate-300 hover:text-[#101D3A] dark:hover:text-white',
                 )}
               >
@@ -53,14 +53,24 @@ export function PublicHeader({
           })}
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <ThemeToggle />
 
+          {!sessionSummary ? (
+            <Link
+              href="/login"
+              className="hidden sm:inline-flex min-h-[38px] items-center px-3 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-[#101D3A] dark:hover:text-white whitespace-nowrap shrink-0 transition-colors"
+            >
+              Sign In
+            </Link>
+          ) : null}
+
           <Link
-            href={portalHref}
+            href={primaryHref}
             className={cn(buttonClassName({ variant: 'primary', size: 'md' }), 'hidden sm:inline-flex')}
           >
-            {portalLabel}
+            <span>{primaryLabel}</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
 
           <button
@@ -77,7 +87,7 @@ export function PublicHeader({
 
       {mobileMenuOpen ? (
         <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101D3A] px-4 py-4 md:hidden shadow-lg">
-          <nav aria-label="Mobile" className="flex flex-col gap-2">
+          <nav aria-label="Mobile" className="flex flex-col gap-1.5">
             {PUBLIC_NAV_LINKS.map((item) => (
               <Link
                 key={item.href}
@@ -88,17 +98,29 @@ export function PublicHeader({
                 {item.label}
               </Link>
             ))}
-            <div className="mt-3 flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
-              <span className="text-xs text-slate-500 dark:text-slate-400">Theme</span>
+            <div className="mt-2 flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
+              <span className="text-xs text-slate-500 dark:text-slate-400">Appearance</span>
               <ThemeToggle variant="labeled" />
             </div>
-            <div className="mt-2 border-t border-slate-100 dark:border-slate-800 pt-3">
+            <div className="mt-2 grid grid-cols-2 gap-2.5 border-t border-slate-100 dark:border-slate-800 pt-3">
+              {!sessionSummary ? (
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={buttonClassName({ variant: 'outline', size: 'md', fullWidth: true })}
+                >
+                  Sign In
+                </Link>
+              ) : null}
               <Link
-                href={portalHref}
+                href={primaryHref}
                 onClick={() => setMobileMenuOpen(false)}
-                className={buttonClassName({ variant: 'primary', size: 'md', fullWidth: true })}
+                className={cn(
+                  buttonClassName({ variant: 'primary', size: 'md', fullWidth: true }),
+                  sessionSummary && 'col-span-2',
+                )}
               >
-                {portalLabel}
+                {primaryLabel}
               </Link>
             </div>
           </nav>

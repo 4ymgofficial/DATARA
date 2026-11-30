@@ -133,7 +133,10 @@ export async function reconcileSingleCaseById(
   }
 
   const creds = await getSupplierCredentials(supplierRow.id);
-  const adapter = getSupplierAdapter(supplierRow.code, creds);
+  const adapter = getSupplierAdapter(
+    supplierRow.adapterKey === 'TEMPLATE' ? 'TEMPLATE' : supplierRow.adapterKey || supplierRow.code,
+    creds,
+  );
   const statusResult = await adapter.queryTransactionStatus(supplierRef);
 
   const nextAttempts = c.queryAttempts + 1;

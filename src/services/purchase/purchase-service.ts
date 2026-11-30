@@ -643,7 +643,10 @@ export async function executeDataPurchase(input: ExecutePurchaseInput) {
     dispatchedAttemptId = attempt.id;
 
     const credentials = await getSupplierCredentials(supplier.id);
-    const adapter = getSupplierAdapter(supplier.code, credentials);
+    const adapter = getSupplierAdapter(
+      supplier.adapterKey === 'TEMPLATE' ? 'TEMPLATE' : supplier.adapterKey || supplier.code,
+      credentials,
+    );
 
     if (liveMode && adapter.meta.isTemplateOnly) {
       throw new ApplicationError(
